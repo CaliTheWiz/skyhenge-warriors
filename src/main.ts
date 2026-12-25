@@ -3689,9 +3689,13 @@ export class GameManager {
       const show: (v: never) => unknown = put[k];
       show(v as never);
     };
+    const tight = matchMedia(
+      '(max-height: 420px) and (orientation: landscape), (max-height: 760px) and (max-width: 768px) and (orientation: portrait)',
+    ); // the same screens as the last two rules in style.css
     let toastA: Animation | null = null,
       flowA: Animation | null = null,
       plusA: Animation | null = null,
+      goalA: Animation | null = null,
       callN = 0;
     const calls = Array.from({ length: 8 }, () => {
       const e = document.createElement('div'),
@@ -3715,6 +3719,7 @@ export class GameManager {
       reset() {
         self.shown = 0;
         if (toastA) toastA.cancel();
+        goalA?.cancel();
         for (const c of calls) {
           c.t = 9;
           c.b.getAnimations().forEach(a => a.cancel());
@@ -3822,6 +3827,10 @@ export class GameManager {
           ],
           { duration: ms, easing: 'ease-out' },
         );
+        // on the shortest screens a boss message takes the goal's line, so the goal steps aside for it
+        goalA?.cancel();
+        if (tight.matches && getEl('boss').classList.contains('on'))
+          goalA = getEl('goal').animate([{ opacity: 0 }, { opacity: 0, offset: 0.92 }, { opacity: 1 }], ms);
       },
       update() {
         const s = self.skiff,

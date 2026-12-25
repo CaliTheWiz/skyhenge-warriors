@@ -24,18 +24,12 @@ const BLOCKS = [
     // title
     ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#photoBar', '#lens'],
   ],
   ROUND = ['#reticle', '#stick', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
-/* Flaws the game has today. They are printed but do not fail the run. Fix one, then delete its line here. */
-const KNOWN = [
-  [/^photo: off the side: #lens/, 'the photo mode label sits under the notch when the phone is sideways'],
-  [/^(lost|won|saved): off the top or bottom by \d px: \.card/, 'a tall end screen card dips a few pixels into the edge the iPhone keeps clear'],
-  [/#toast and #reticle/, 'on the shortest screens a two-line boss message runs into the crosshair'],
-  [/#stick and #btnBoost/, 'held upright, the ring that shows where the left thumb goes touches BOOST until the stick is first used'],
-  [/#dist and #(btnBomb|stick)/, 'held upright in Safari, the thumb controls cover part of the distance to the next target'],
-];
+/* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
+const KNOWN = [];
 
 const audit = (page, size) =>
   page.evaluate(
@@ -121,11 +115,14 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
       game.hud.toast('The Gatekeeper wakes. Break the four crystal shackles on its body', 9000);
     });
+    await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
     await page.evaluate(() => {
       game.wakeKeeper();
       for (let i = 0; i < 30; i++) game.tick(1 / 60);
+      game.hud.toast('The Gatekeeper wakes. Break the four crystal shackles on its body', 9000);
     });
+    await page.waitForTimeout(1200);
     await look('gatekeeper');
     await page.evaluate(() => {
       game.keeperDown();
@@ -133,7 +130,9 @@ export default async ({ browser, url }) => {
       for (const c of game.crystals.list) c.alive = false;
       game.summon();
       for (let i = 0; i < 260; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
+      game.hud.toast('The Gatekeeper wakes. Break the four crystal shackles on its body', 9000);
     });
+    await page.waitForTimeout(1200);
     await look('warden');
     await page.evaluate(() => game.pause());
     await look('paused');

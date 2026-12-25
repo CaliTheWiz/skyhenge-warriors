@@ -596,8 +596,8 @@ body.photo canvas:active {
 }
 #lens {
   position: fixed;
-  left: 24px;
-  top: 22px;
+  left: calc(24px + var(--l));
+  top: calc(22px + var(--t));
   padding: 9px 18px 10px;
   border-radius: 22px;
   font-size: 15px;
@@ -1350,6 +1350,7 @@ dt {
 .center {
   display: grid;
   place-items: center;
+  padding: var(--t) var(--r) var(--b) var(--l); /* centred in the part the notch and home indicator leave free */
   background: rgba(42, 26, 74, 0.34);
 }
 .card {
@@ -1814,7 +1815,8 @@ body.ready #fail.on {
     font-size: 14px;
   }
   #stick:not(.used) {
-    top: calc(100% - 156px - var(--b));
+    left: 78px;
+    top: calc(100% - 174px - var(--b)); /* clear of BOOST */
   }
   #btnBoost,
   #btnFire {
@@ -2094,5 +2096,34 @@ body.ready #load {
   .card {
     width: min(680px, calc(100vw - var(--pl) - var(--pr)));
     max-height: calc(100dvh - 12px - var(--t) - var(--b));
+  }
+}
+
+/* ---------- the shortest screens ----------
+   The crosshair sits in the middle, so on these there is little room above it for messages, or below it for the distance. */
+@media (max-height: 420px) and (orientation: landscape) {
+  #toast {
+    top: calc(66px + var(--t));
+  }
+  #boss.on ~ #toast {
+    top: calc(97px + var(--t)); /* takes the goal's line, which steps aside while a message shows */
+    width: calc(100vw - 2 * var(--pr));
+    max-width: none;
+    font-size: 14px;
+  }
+  #plus {
+    left: calc(50% + 100px);
+    top: calc(34px + var(--t));
+  }
+}
+@media (max-height: 760px) and (max-width: 768px) and (orientation: portrait) {
+  #boss.on ~ #toast {
+    top: calc(182px + var(--t));
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  #dist {
+    margin: -19px 0 0 -108px; /* beside the crosshair, because the thumb buttons reach up under it */
+    text-align: right;
   }
 }
