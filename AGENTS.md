@@ -31,7 +31,7 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - Pictures land in `shots/`. **Look at them.** Tests can't see ugly or confusing.
-- Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Small flaws the game has today are listed there as `KNOWN`.
+- Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
