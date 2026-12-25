@@ -32,6 +32,9 @@ const shape = (v: number) => {
   return a < TOUCH.dead ? 0 : Math.sign(v) * clamp((a - TOUCH.dead) / (1 - TOUCH.dead), 0, 1) ** TOUCH.curve;
 };
 
+type Held = 'fire' | 'boost' | 'stop';
+const HELD: readonly Held[] = ['fire', 'boost', 'stop'];
+
 export class TouchController {
   game: GameManager;
   el: TouchElements;
@@ -41,14 +44,16 @@ export class TouchController {
     origin: new Vector2(),
     tilt: new Vector2(),
     away: false,
+    parked: false,
+    brake: false,
     boost: false,
     fire: false,
   };
   /** The stick after a little smoothing, so the nose swings rather than snaps. */
   private readonly swing = new Vector2();
   private idle = 0;
-  /** Fingers on FIRE and BOOST. One that slides from either onto the other holds both. */
-  private readonly holds = new Map<number, { own: 'fire' | 'boost'; both: boolean }>();
+  /** Fingers on FIRE, BOOST and STOP. One that slides from any of them onto another holds both. */
+  private readonly holds = new Map<number, { own: Held; over: Held | null }>();
   private readonly fingers = new Map<number, Vector2>();
   pressed: number;
   shown: boolean | null;
@@ -103,11 +108,12 @@ export class TouchController {
   release() {
     this.state.pointer = null;
     this.state.tilt.set(0, 0);
-    this.state.away = this.state.boost = this.state.fire = false;
+    this.state.away = this.state.boost = this.state.fire = this.state.brake = false;
+    this.park(false);
     this.swing.set(0, 0);
     this.holds.clear();
     this.el.stick.classList.remove('on');
-    for (const b of [this.el.boost, this.el.fire, this.el.bomb]) b.classList.remove('down');
+    for (const b of [this.el.boost, this.el.fire, this.el.stop, this.el.bomb]) b.classList.remove('down');
   }
 
   /** Folds the thumbs into this frame's input and swings the view, which the nose follows. The view never rolls. The
@@ -125,11 +131,15 @@ export class TouchController {
     rig.pitch = clamp(rig.pitch, -TOUCH.steep, TOUCH.steep);
     inp.turn = -shape(s.tilt.x);
     if (!inp.steer) inp.analog = true;
-    if (s.away && !inp.throttle) inp.throttle = s.fire && !s.boost ? TOUCH.steady : 1;
+    const still = !s.boost && (s.parked || s.brake);
+    if (!inp.throttle) {
+      if (still) inp.throttle = g.skiff.vel.dot(rig.sight()) > TOUCH.still ? -1 : 0;
+      else if (s.away) inp.throttle = s.fire && !s.boost ? TOUCH.steady : 1;
+    }
     inp.boost ||= s.boost;
     inp.fire ||= s.fire;
     // hands off and nothing to shoot at: settle level
-    this.idle = s.pointer === null && s.away && !s.fire && !g.lock ? this.idle + dt : 0;
+    this.idle = s.pointer === null && s.away && !still && !s.fire && !g.lock ? this.idle + dt : 0;
     if (this.idle > TOUCH.wait) rig.pitch = damp(rig.pitch, 0, TOUCH.level, dt);
   }
 
@@ -192,42 +202,56 @@ export class TouchController {
   }
 
   /* ---------- right thumb: buttons ---------- */
-  /** Works out what is held from every finger on FIRE and BOOST. */
+  /** Works out what is held from every finger on the three hold buttons. */
   private grip() {
-    const s = this.state;
-    s.fire = s.boost = false;
+    const s = this.state,
+      on = { fire: false, boost: false, stop: false };
     for (const h of this.holds.values()) {
-      if (h.both || h.own === 'fire') s.fire = true;
-      if (h.both || h.own === 'boost') s.boost = true;
+      on[h.own] = true;
+      if (h.over) on[h.over] = true;
     }
-    if (s.boost) s.away = true;
-    this.el.fire.classList.toggle('down', s.fire);
-    this.el.boost.classList.toggle('down', s.boost);
+    s.fire = on.fire;
+    s.boost = on.boost;
+    s.brake = on.stop;
+    if (s.boost) {
+      s.away = true;
+      if (s.parked) this.park(false);
+    }
+    for (const k of HELD) this.el[k].classList.toggle('down', on[k]);
   }
-  private bindHold(own: 'fire' | 'boost', down: () => void, up: (lifted: boolean) => void) {
-    const b = this.el[own],
-      other = this.el[own === 'fire' ? 'boost' : 'fire'];
+  private park(on: boolean) {
+    this.state.parked = on;
+    this.el.stop.textContent = on ? 'GO' : 'STOP';
+    this.el.stop.classList.toggle('parked', on);
+  }
+  private bindHold(own: Held, down: () => void, up: (lifted: boolean, slid: boolean) => void) {
+    const b = this.el[own];
     this.game.listenTo(b, 'pointerdown', e => {
       e.preventDefault();
       b.setPointerCapture(e.pointerId);
-      this.holds.set(e.pointerId, { own, both: false });
+      this.holds.set(e.pointerId, { own, over: null });
       this.grip();
       down();
     });
     this.game.listenTo(b, 'pointermove', e => {
       const h = this.holds.get(e.pointerId);
       if (!h) return;
-      const o = other.getBoundingClientRect(),
-        both = len(e.clientX - o.x - o.width / 2, e.clientY - o.y - o.height / 2) < o.width / 2 + 6;
-      if (both === h.both) return;
-      h.both = both;
+      let over: Held | null = null;
+      for (const k of HELD) {
+        const o = this.el[k].getBoundingClientRect();
+        if (k !== own && len(e.clientX - o.x - o.width / 2, e.clientY - o.y - o.height / 2) < o.width / 2 + 4) over = k;
+      }
+      if (over === h.over) return;
+      h.over = over;
       this.grip();
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       this.game.listenTo(b, type, e => {
-        if (!this.holds.delete(e.pointerId)) return;
+        const h = this.holds.get(e.pointerId);
+        if (!h) return;
+        this.holds.delete(e.pointerId);
         this.grip();
-        up(type === 'pointerup');
+        up(type === 'pointerup', h.over !== null);
       });
   }
   bindButtons() {
@@ -246,6 +270,20 @@ export class TouchController {
       'fire',
       () => {},
       () => {},
+    );
+    // a tap stops the ship until the next tap; holding it only brakes for as long as it is held
+    let was = false,
+      since = 0;
+    this.bindHold(
+      'stop',
+      () => {
+        was = this.state.parked;
+        since = performance.now();
+      },
+      (lifted, slid) => {
+        this.state.away = true;
+        this.park(lifted && !slid && !was && performance.now() - since < TOUCH.tap * 1000);
+      },
     );
     this.game.listenTo(bomb, 'pointerdown', e => {
       e.preventDefault();

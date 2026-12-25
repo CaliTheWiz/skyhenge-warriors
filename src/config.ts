@@ -29,6 +29,7 @@ export const TOUCH = {
   hold: 0.6, // steering softens to this share while something is in your sights
   cone: 0.16, // how far off the crosshair a target can be and still be picked up, in radians
   assist: 1.1, // radians a second the nose drifts onto a target while firing, fading out as the stick is pushed
+  still: 1.5, // STOP brakes hard down to this speed, then lets the ship settle
   steady: 0.6, // share of cruising speed while firing, so shots are easier to line up
   level: 1.3, // how quickly the nose settles level once the stick is let go
   wait: 0.6, // seconds after letting go before it starts to

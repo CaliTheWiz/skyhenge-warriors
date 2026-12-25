@@ -163,6 +163,10 @@ export interface TouchInputState {
   readonly tilt: THREE.Vector2;
   /** Hovers after a launch or a pause until a thumb steers or boosts, then keeps flying forward. */
   away: boolean;
+  /** Hovering because STOP was tapped, until it is tapped again. */
+  parked: boolean;
+  /** STOP is held down. */
+  brake: boolean;
   boost: boolean;
   fire: boolean;
 }
@@ -171,6 +175,7 @@ export interface TouchElements {
   zone: HTMLElement;
   stick: HTMLElement;
   boost: HTMLElement;
+  stop: HTMLElement;
   fire: HTMLElement;
   bomb: HTMLElement;
   toggle: HTMLElement;

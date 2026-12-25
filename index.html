@@ -82,7 +82,7 @@
       <div class="in">
         <div class="hero">
           <div id="mark" role="img" aria-label="Skyhenge Warriors">
-            <svg viewBox="-4 -4 808 108">
+            <svg id="word1" viewBox="-4 -4 808 108">
               <path d="M54 17C49 6 41 0 29 0C14 0 4 9 4 23C4 39 16 44 30 49C46 54 56 61 56 76C56 91 45 100 29 100C15 100 5 93 0 81" />
               <path d="M94.1 0V100M151.1 0L94.1 60M116.1 37L154.1 100" />
               <path d="M176.3 0L209.3 50V100M242.3 0L209.3 50" />
@@ -92,7 +92,7 @@
               <path d="M678.9 14.3A50 50 0 1 0 678.9 85.7V56H649.9" />
               <path d="M800 14.3A50 50 0 1 0 800 85.7M715 50H789" />
             </svg>
-            <svg viewBox="-4 -4 808 54">
+            <svg id="word2" viewBox="-4 -4 808 54">
               <path d="M0 0L12.9 46L25.8 6.4L38.6 46L51.5 0" />
               <path d="M121.5 46L137.2 0L152.8 46M127.5 29.4H146.8" />
               <path d="M230.8 46V0H243.7A12.4 12.4 0 0 1 243.7 24.8H230.8M243.7 24.8L257.9 46" />
@@ -162,12 +162,14 @@
               <dd>Points the nose; the ship flies itself forward</dd>
               <dt>FIRE</dt>
               <dd>Hold to shoot; slows you a little to aim</dd>
+              <dt>STOP</dt>
+              <dd>Tap to hover, tap again to fly on; hold to brake</dd>
               <dt>Hold BOOST</dt>
               <dd>Boost, or drift while turning hard</dd>
               <dt>Tap BOOST</dt>
               <dd>Your ship's move; timed right, it returns shots</dd>
-              <dt>Slide FIRE to BOOST</dt>
-              <dd>Does both with one thumb</dd>
+              <dt>Slide between them</dt>
+              <dd>FIRE to BOOST or STOP does both with one thumb</dd>
               <dt>BOMB</dt>
               <dd>Your ship's bomb; blue charges store extras</dd>
               <dt>Wind columns</dt>
@@ -236,6 +238,14 @@
       </div>
     </section>
 
+    <div id="load" role="status" aria-label="Loading Skyhenge Warriors">
+      <div class="words">
+        <svg viewBox="-4 -4 808 108"><use href="#word1" x="-4" y="-4" width="808" height="108" /></svg>
+        <svg viewBox="-4 -4 808 54"><use href="#word2" x="-4" y="-4" width="808" height="54" /></svg>
+      </div>
+      <div class="track"><i id="loadBar"></i></div>
+    </div>
+
     <!-- system buttons, thumb controls, photo buttons, rotate hint -->
     <div id="sys">
       <button id="btnPause" class="glass" aria-label="Pause">
@@ -252,6 +262,7 @@
     <div id="touch" aria-hidden="true">
       <div id="stickZone"></div>
       <div id="stick"><i></i></div>
+      <button id="btnStop" class="glass" tabindex="-1">STOP</button>
       <button id="btnFire" class="glass" tabindex="-1">FIRE</button>
       <button id="btnBomb" class="nuke glass" tabindex="-1">
         <b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>

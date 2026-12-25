@@ -1,7 +1,7 @@
 /* SKYHENGE WARRIORS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
-import { CFG, PALETTE, clamp, hash2, lerp, seeded, smooth } from './config';
+import { CFG, PALETTE, clamp, hash2, seeded, smooth } from './config';
 import type { Uniforms, SurfaceKind, ShaderPatch, SurfaceSpec } from './types';
 
 /* ---------- uniforms shared by every shader ---------- */
@@ -20,11 +20,14 @@ const SIZE = 256;
 /** Tileable gradient (Perlin) noise with a given lattice period, sampled on 0..1. */
 function perlin(period: number, seed: number) {
   const r = seeded(seed),
-    g = Array.from({ length: period * period }, () => {
-      const a = r() * Math.PI * 2;
-      return [Math.cos(a), Math.sin(a)];
-    }),
-    fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+    n = period * period,
+    gx = new Float32Array(n),
+    gy = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = r() * Math.PI * 2;
+    gx[i] = Math.cos(a);
+    gy[i] = Math.sin(a);
+  }
   return (u: number, v: number) => {
     const x = u * period,
       y = v * period,
@@ -32,12 +35,18 @@ function perlin(period: number, seed: number) {
       iy = Math.floor(y),
       fx = x - ix,
       fy = y - iy,
-      w = (i: number) => ((i % period) + period) % period,
-      dot = (i: number, j: number) => {
-        const q = g[w(iy + j) * period + w(ix + i)];
-        return q[0] * (fx - i) + q[1] * (fy - j);
-      };
-    return lerp(lerp(dot(0, 0), dot(1, 0), fade(fx)), lerp(dot(0, 1), dot(1, 1), fade(fx)), fade(fy));
+      x0 = ((ix % period) + period) % period,
+      x1 = x0 + 1 === period ? 0 : x0 + 1,
+      y0 = (((iy % period) + period) % period) * period,
+      y1 = y0 + period === n ? 0 : y0 + period,
+      sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10),
+      sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10),
+      a = gx[y0 + x0] * fx + gy[y0 + x0] * fy,
+      b = gx[y0 + x1] * (fx - 1) + gy[y0 + x1] * fy,
+      c = gx[y1 + x0] * fx + gy[y1 + x0] * (fy - 1),
+      d = gx[y1 + x1] * (fx - 1) + gy[y1 + x1] * (fy - 1),
+      top = a + (b - a) * sx;
+    return top + (c + (d - c) * sx - top) * sy;
   };
 }
 /** Fractal sum of tileable octaves, remapped to roughly 0..1. */

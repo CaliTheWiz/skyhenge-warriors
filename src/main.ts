@@ -438,6 +438,8 @@ export class GameManager {
   fsm: StateMachine;
   life: AbortController;
   slowmo: boolean;
+  /** Set once loading is over. */
+  primed = false;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -785,6 +787,7 @@ export class GameManager {
       zone: getEl('stickZone'),
       stick: getEl('stick'),
       boost: getEl('btnBoost'),
+      stop: getEl('btnStop'),
       fire: getEl('btnFire'),
       bomb: getEl('btnBomb'),
       toggle: getEl('btnTouch'),
@@ -795,11 +798,27 @@ export class GameManager {
     this.resize();
     this.touchModeChanged();
     this.pick(this.ship, true);
-    r.compile(this.scene, this.camera);
-    this.warm();
-    this.slow = this.ema = 0;
-    this.last = performance.now();
+    this.slow = this.ema = this.last = 0;
     this.frame = this.frame.bind(this);
+  }
+  /** Builds every shader while the loading screen is up, reporting progress from 0 to 1, then starts the game. The browser
+      builds them side by side in the background, so the page never locks up. */
+  async prepare(progress: (k: number) => void) {
+    const r = this.renderer;
+    r.setRenderTarget(this.composer.renderTarget1); // shaders built for the screen itself would all have to be built again for this
+    r.compile(this.scene, this.camera);
+    r.setRenderTarget(null);
+    const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
+    for (;;) {
+      const done = list.filter(p => p.isReady?.() ?? true).length;
+      progress(done / Math.max(1, list.length));
+      if (done >= list.length) break;
+      await pause(40);
+    }
+    await pause(0);
+    this.warm();
+    this.last = performance.now();
+    this.primed = true;
     if (!DEBUG) this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -888,11 +907,9 @@ export class GameManager {
       }
     });
     for (const b of PropBatch.all) b.mesh.count = 1;
-    for (const e of [1, 0]) {
-      this.world.setEclipse(e);
-      this.renderer.info.reset();
-      this.composer.render(); // not draw(), which would hide the empty batches again
-    }
+    this.world.setEclipse(0);
+    this.renderer.info.reset();
+    this.composer.render(); // not draw(), which would hide the empty batches again
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
   }
@@ -1561,6 +1578,7 @@ export class GameManager {
   }
   /** Starts a run in the canyon, or picks one up at the last checkpoint. */
   start(carry = false) {
+    if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     if (this.photo) this.rig.attach(true);
     const fresh = this.phase === STATE.TITLE,
@@ -1611,9 +1629,7 @@ export class GameManager {
     if (!this.greeted) {
       this.greeted = true;
       this.hud.toast(
-        this.touch.on
-          ? 'Your left thumb points the nose. The ship flies itself forward'
-          : 'You fly where you look. Fly through rings for speed',
+        this.touch.on ? 'Left thumb points the nose. Tap STOP to hover' : 'You fly where you look. Fly through rings for speed',
         3600,
       );
     }
@@ -4042,14 +4058,24 @@ export class GameManager {
   }
 }
 
-try {
+/** Lets the browser draw and answer taps before carrying on. */
+const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
+const boot = async () => {
+  const bar = getEl('loadBar');
+  document.body.classList.add('booting');
+  await new Promise<void>(done => requestAnimationFrame(() => setTimeout(done, 0))); // the loading screen gets on screen first
   const game = new GameManager();
+  await game.prepare(k => {
+    bar.style.animation = 'none';
+    bar.style.transform = `scaleX(${0.5 + k * 0.5})`;
+  });
   document.body.classList.add('ready');
   if (DEBUG) window.game = game;
   // on a real host, keep a copy for offline play from the home screen (the single-file build has no manifest and skips this)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]'))
     navigator.serviceWorker.register('./sw.js').catch(() => {});
-} catch (e) {
+};
+boot().catch((e: unknown) => {
   console.error(e);
   showFail('This game needs WebGL 2. Turn on hardware acceleration in your browser settings, then reload.');
-}
+});
