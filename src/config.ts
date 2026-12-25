@@ -22,17 +22,13 @@ export const TOUCH = {
   radius: 58, // px the stick travels before the ring starts to follow your thumb
   dead: 0.1, // share of the travel that does nothing
   curve: 1.35, // above 1 softens small movements
-  drift: 0.8, // how hard you must turn while boosting before it becomes a drift
-  turn: 2.1, // radians a second the nose swings sideways with the stick right over
-  rise: 1.4, // the same up and down
-  steep: 1.15, // the furthest the nose tips up or down, in radians, so the view stays the right way up
-  hold: 0.6, // steering softens to this share while something is in your sights
+  drift: 0.5, // how hard you must strafe while boosting before it becomes a drift
+  turn: 2.7, // radians a second the view swings sideways with the aiming stick right over
+  rise: 1.7, // the same up and down
+  aimCurve: 1.6, // softer in the middle than the movement stick, for lining up shots
+  hold: 0.6, // turning softens to this share while something is in your sights
   cone: 0.16, // how far off the crosshair a target can be and still be picked up, in radians
-  assist: 1.1, // radians a second the nose drifts onto a target while firing, fading out as the stick is pushed
-  still: 1.5, // STOP brakes hard down to this speed, then lets the ship settle
-  steady: 0.6, // share of cruising speed while firing, so shots are easier to line up
-  level: 1.3, // how quickly the nose settles level once the stick is let go
-  wait: 0.6, // seconds after letting go before it starts to
+  assist: 1.1, // radians a second the view drifts onto a target while firing, fading out as the stick is pushed
   tap: 0.2, // seconds: a shorter press on BOOST is a roll
 };
 /** Lighter settings for phones. Desktop keeps the full-quality path. */

@@ -158,18 +158,16 @@
               <dd>Pause, restart, mute, photo</dd>
             </dl>
             <dl class="thumbs">
-              <dt>Left thumb</dt>
-              <dd>Points the nose; the ship flies itself forward</dd>
+              <dt>Left stick</dt>
+              <dd>Fly; push further to go faster, let go to stop</dd>
               <dt>FIRE</dt>
-              <dd>Hold to shoot; slows you a little to aim</dd>
-              <dt>STOP</dt>
-              <dd>Tap to hover, tap again to fly on; hold to brake</dd>
+              <dd>Hold to shoot, slide to turn and aim</dd>
               <dt>Hold BOOST</dt>
-              <dd>Boost, or drift while turning hard</dd>
+              <dd>Boost, and slide to steer; strafe hard to drift</dd>
               <dt>Tap BOOST</dt>
               <dd>Your ship's move; timed right, it returns shots</dd>
-              <dt>Slide between them</dt>
-              <dd>FIRE to BOOST or STOP does both with one thumb</dd>
+              <dt>Empty space, right</dt>
+              <dd>Slide to turn without shooting</dd>
               <dt>BOMB</dt>
               <dd>Your ship's bomb; blue charges store extras</dd>
               <dt>Wind columns</dt>
@@ -186,7 +184,7 @@
         <h2>Paused</h2>
         <p class="say">The clock is stopped.</p>
         <label class="speed" for="lookSpeed"
-          ><span class="mouse">Look speed</span><span class="thumb">Steering speed</span
+          ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span
           ><input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1"
         /></label>
         <label class="speed" for="invertY">Flip up and down<input id="invertY" type="checkbox" /></label>
@@ -261,13 +259,14 @@
     </div>
     <div id="touch" aria-hidden="true">
       <div id="stickZone"></div>
-      <div id="stick"><i></i></div>
-      <button id="btnStop" class="glass" tabindex="-1">STOP</button>
-      <button id="btnFire" class="glass" tabindex="-1">FIRE</button>
+      <div id="aimZone"></div>
+      <button id="btnFire" class="glass" tabindex="-1">FIRE<span>AIM</span></button>
       <button id="btnBomb" class="nuke glass" tabindex="-1">
         <b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
       </button>
       <button id="btnBoost" class="glass" tabindex="-1">BOOST<span id="trickTap">ROLL</span></button>
+      <div id="stick" class="stick"><i></i></div>
+      <div id="aim" class="stick"><i></i></div>
     </div>
     <div id="photoBar">
       <button id="photoSlow" class="btn glass">0.2×</button><button id="photoSave" class="btn glass">Save</button

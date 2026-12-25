@@ -988,7 +988,14 @@ body:not(.touch) .thumbs {
   bottom: 0;
   width: 50%;
 }
-#stick {
+#aimZone {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+.stick {
   position: absolute;
   left: 0;
   top: 0;
@@ -996,7 +1003,7 @@ body:not(.touch) .thumbs {
   transition: opacity 0.12s;
   pointer-events: none;
 }
-#stick.on {
+.stick.on {
   opacity: 1;
 }
 /* shows where the left thumb goes until it has been used once */
@@ -1006,7 +1013,7 @@ body:not(.touch) .thumbs {
   opacity: 0.75;
 }
 #stick:not(.used)::after {
-  content: 'STEER';
+  content: 'FLY';
   position: absolute;
   left: -40px;
   width: 80px;
@@ -1016,7 +1023,7 @@ body:not(.touch) .thumbs {
   letter-spacing: 0.05em;
   text-shadow: 0 1px 6px rgba(28, 18, 58, 0.6);
 }
-#stick::before {
+.stick::before {
   content: '';
   position: absolute;
   left: -66px;
@@ -1027,7 +1034,7 @@ body:not(.touch) .thumbs {
   border: 2px solid rgba(255, 243, 220, 0.5);
   background: rgba(46, 36, 78, 0.24);
 }
-#stick i {
+.stick i {
   position: absolute;
   left: -28px;
   top: -28px;
@@ -1055,6 +1062,7 @@ body:not(.touch) .thumbs {
   background: rgba(60, 150, 150, 0.36);
   border-color: rgba(125, 245, 226, 0.65);
 }
+#btnFire span,
 #btnBoost span {
   display: block;
   font-size: 15px;
@@ -1065,6 +1073,7 @@ body:not(.touch) .thumbs {
   color: var(--dusk);
   box-shadow: 0 0 0 8px rgba(125, 245, 226, 0.35);
 }
+#btnFire.down span,
 #btnBoost.now span,
 #btnBoost.down span {
   color: var(--dusk);
@@ -1077,19 +1086,6 @@ body:not(.touch) .thumbs {
   font-size: 21px;
   background: rgba(255, 138, 76, 0.34);
   border-color: rgba(255, 198, 107, 0.75);
-}
-#btnStop {
-  right: calc(25px + var(--r));
-  bottom: calc(150px + var(--b));
-  width: 74px;
-  height: 74px;
-  font-size: 15px;
-  background: rgba(46, 36, 78, 0.5);
-  border-color: rgba(255, 243, 220, 0.6);
-}
-#btnStop.parked {
-  background: rgba(255, 243, 220, 0.88);
-  color: var(--dusk);
 }
 #btnBomb {
   right: calc(120px + var(--r));
@@ -1827,9 +1823,6 @@ body.ready #fail.on {
   #btnBomb {
     bottom: calc(172px + var(--b));
   }
-  #btnStop {
-    bottom: calc(196px + var(--b));
-  }
   #toast {
     white-space: normal;
     width: 88vw;
@@ -1931,6 +1924,7 @@ body.ready #fail.on {
 }
 body.ready #load {
   opacity: 0;
+  pointer-events: none; /* taps go through while it fades */
   visibility: hidden;
 }
 
@@ -2075,15 +2069,9 @@ body.ready #load {
     height: 84px;
     font-size: 15px;
   }
+  #btnFire span,
   #btnBoost span {
     font-size: 13px;
-  }
-  #btnStop {
-    right: calc(8px + var(--pr));
-    bottom: calc(130px + var(--b));
-    width: 66px;
-    height: 66px;
-    font-size: 14px;
   }
   #btnBomb {
     right: calc(100px + var(--pr));

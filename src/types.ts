@@ -138,8 +138,6 @@ export type SubmitResult = { ok: true; rank: number; kept: boolean } | { ok: fal
 export interface FlightInput {
   /** Strafe: 1 left, -1 right. */
   steer: number;
-  /** How hard a thumb is swinging the nose: 1 left, -1 right. Banks and drifts the hull without sliding it sideways. */
-  turn: number;
   /** 1 toward the crosshair, -1 away from it. */
   throttle: number;
   /** Straight up or down, whatever the camera does. */
@@ -149,24 +147,12 @@ export interface FlightInput {
   pitch: number;
   boost: boolean;
   fire: boolean;
-  /** Steering came from a stick, so small values are deliberate. */
+  /** Strafing came from a stick, so small values are deliberate. */
   analog: boolean;
 }
 /** Actions that are remembered for a moment when pressed slightly early. */
 export type InputBufferAction = 'roll' | 'bomb';
 export interface TouchInputState {
-  /** Pointer that owns the stick, or null while no thumb is down. */
-  pointer: number | null;
-  /** Where the ring sits, in screen pixels. */
-  readonly origin: THREE.Vector2;
-  /** Stick deflection, -1 to 1 on both axes. */
-  readonly tilt: THREE.Vector2;
-  /** Hovers after a launch or a pause until a thumb steers or boosts, then keeps flying forward. */
-  away: boolean;
-  /** Hovering because STOP was tapped, until it is tapped again. */
-  parked: boolean;
-  /** STOP is held down. */
-  brake: boolean;
   boost: boolean;
   fire: boolean;
 }
@@ -175,7 +161,9 @@ export interface TouchElements {
   zone: HTMLElement;
   stick: HTMLElement;
   boost: HTMLElement;
-  stop: HTMLElement;
+  /** The open space on the right that also aims, and the stick drawn there. */
+  aimZone: HTMLElement;
+  aim: HTMLElement;
   fire: HTMLElement;
   bomb: HTMLElement;
   toggle: HTMLElement;

@@ -546,7 +546,7 @@ export class PlayerSkiff {
       C = Math.cos(inp.yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch),
-      side = inp.steer || inp.turn,
+      side = inp.steer,
       idle = Math.abs(side) + Math.abs(inp.throttle) + Math.abs(inp.lift) < 0.2,
       f = idle ? 1 : inp.throttle;
     return _v3.set(-S * cp * f - C * side, sp * f + inp.lift, -C * cp * f + S * side).normalize();
@@ -609,7 +609,7 @@ export class PlayerSkiff {
       f = Math.max(f, this.shove); // bursts lift forward speed instantly
       this.shove = 0;
     }
-    const lean = inp.steer || inp.turn;
+    const lean = inp.steer;
     this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
     const leaning = Math.abs(lean) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts

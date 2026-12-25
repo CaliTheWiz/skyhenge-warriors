@@ -774,7 +774,7 @@ export class GameManager {
       this.toggleGhost(on);
     }
     this.keys = new Set();
-    this.inp = { steer: 0, turn: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
+    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -787,7 +787,8 @@ export class GameManager {
       zone: getEl('stickZone'),
       stick: getEl('stick'),
       boost: getEl('btnBoost'),
-      stop: getEl('btnStop'),
+      aimZone: getEl('aimZone'),
+      aim: getEl('aim'),
       fire: getEl('btnFire'),
       bomb: getEl('btnBomb'),
       toggle: getEl('btnTouch'),
@@ -1303,7 +1304,6 @@ export class GameManager {
         -Math.sign(y) * smooth(LOOK.edge + 0.1, 1, Math.abs(y)) * turn * 0.6 * this.lookUp,
       );
     }
-    i.turn = 0;
     this.touch.merge(i, dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
@@ -1629,7 +1629,9 @@ export class GameManager {
     if (!this.greeted) {
       this.greeted = true;
       this.hud.toast(
-        this.touch.on ? 'Left thumb points the nose. Tap STOP to hover' : 'You fly where you look. Fly through rings for speed',
+        this.touch.on
+          ? 'Left stick flies. Slide your thumb on FIRE to turn'
+          : 'You fly where you look. Fly through rings for speed',
         3600,
       );
     }
@@ -2171,7 +2173,7 @@ export class GameManager {
   /* barrel roll: a fresh tap of Space with something about to hit you */
   /** Which way a roll goes: with the strafe, or either way. Positive is left. */
   get lean() {
-    const s = this.inp.steer || this.inp.turn;
+    const s = this.inp.steer;
     return s < -0.15 ? -1 : s > 0.15 ? 1 : Math.random() < 0.5 ? -1 : 1;
   }
   /** The Space move, whenever there is one in hand. */
@@ -3326,7 +3328,7 @@ export class GameManager {
     if (playing) {
       if (!this.photo) this.readInput(dt);
     } else {
-      this.inp.steer = this.inp.turn = this.inp.lift = 0;
+      this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
       this.inp.fire = false;
