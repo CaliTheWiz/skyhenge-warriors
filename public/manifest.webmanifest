@@ -3,7 +3,7 @@
   "short_name": "Skyhenge",
   "description": "Fly a skiff from a molten canyon up to the sky islands and face the Aether Warden.",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "display_override": [

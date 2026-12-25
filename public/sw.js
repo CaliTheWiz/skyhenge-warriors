@@ -5,7 +5,7 @@ const CACHE = 'skyhenge-warriors';
 /** On first visit, stores the page and everything it links to, so even the second launch can be offline. */
 const stock = async () => {
   const cache = await caches.open(CACHE),
-    res = await fetch(self.registration.scope, { cache: 'no-cache' });
+    res = await fetch(self.registration.scope + 'index.html', { cache: 'no-cache' });
   if (!res.ok) return;
   await cache.put(self.registration.scope, res.clone());
   const links = [...(await res.text()).matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map(
@@ -41,8 +41,10 @@ self.addEventListener('fetch', e => {
   if (request.mode === 'navigate') {
     e.respondWith(
       fetch(request.url, { cache: 'no-cache' })
-        .then(res => {
-          if (res.ok) e.waitUntil(res.clone().text().then(sweep));
+        .then(async res => {
+          // the host can answer with an error page while it updates: the saved copy beats that
+          if (!res.ok) return (await caches.match(self.registration.scope)) ?? res;
+          e.waitUntil(res.clone().text().then(sweep));
           return keep(self.registration.scope, res);
         })
         .catch(async () => (await caches.match(self.registration.scope)) ?? Response.error()),
