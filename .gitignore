@@ -1,0 +1,24 @@
+# dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+*.map
+
+# secrets and local settings
+.env
+.env.*
+.supabase/
+.netlify/
+.vercel/
+
+# logs
+*.log
+
+# system files
+.DS_Store
+Thumbs.db
+
+# editor and AI tool folders
+.vscode/
+.idea/
+.claude/
