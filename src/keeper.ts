@@ -1,4 +1,4 @@
-/* AETHER DRIFT / keeper.ts
+/* SKYHENGE WARRIORS / keeper.ts
    The Gatekeeper: a carved stone sky serpent, older than the islands, shackled in corrupted crystal and made to hold the
    clouds shut. It swims the canyon, dives under the lava and leaps out again. Break its four shackles, then the crystal
    on its brow, and it goes free: it tears the clouds open, circles the islands, and comes back for the last fight. */

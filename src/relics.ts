@@ -1,4 +1,4 @@
-/* AETHER DRIFT / relics.ts
+/* SKYHENGE WARRIORS / relics.ts
    The second skin of each skiff, earned by beating the Aether Warden in it: relics of whoever raised the islands.
      Kestrel    Stone Falcon    a falcon of layered stone feathers
      Scarab     Horned Beetle   its wing cases open when it charges

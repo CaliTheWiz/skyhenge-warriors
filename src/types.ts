@@ -1,4 +1,4 @@
-/* AETHER DRIFT / types.ts
+/* SKYHENGE WARRIORS / types.ts
    Shapes shared between modules. Types only: nothing here reaches the build. */
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
@@ -138,6 +138,8 @@ export type SubmitResult = { ok: true; rank: number; kept: boolean } | { ok: fal
 export interface FlightInput {
   /** Strafe: 1 left, -1 right. */
   steer: number;
+  /** How hard a thumb is swinging the nose: 1 left, -1 right. Banks and drifts the hull without sliding it sideways. */
+  turn: number;
   /** 1 toward the crosshair, -1 away from it. */
   throttle: number;
   /** Straight up or down, whatever the camera does. */
@@ -147,7 +149,7 @@ export interface FlightInput {
   pitch: number;
   boost: boolean;
   fire: boolean;
-  /** Strafing came from a stick, so small values are deliberate. */
+  /** Steering came from a stick, so small values are deliberate. */
   analog: boolean;
 }
 /** Actions that are remembered for a moment when pressed slightly early. */
@@ -159,18 +161,18 @@ export interface TouchInputState {
   readonly origin: THREE.Vector2;
   /** Stick deflection, -1 to 1 on both axes. */
   readonly tilt: THREE.Vector2;
+  /** Hovers after a launch or a pause until a thumb steers or boosts, then keeps flying forward. */
+  away: boolean;
   boost: boolean;
   fire: boolean;
 }
 export interface TouchElements {
   layer: HTMLElement;
   zone: HTMLElement;
-  look: HTMLElement;
   stick: HTMLElement;
   boost: HTMLElement;
   fire: HTMLElement;
   bomb: HTMLElement;
-  auto: HTMLElement;
   toggle: HTMLElement;
 }
 

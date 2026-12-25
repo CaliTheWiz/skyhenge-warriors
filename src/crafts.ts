@@ -1,4 +1,4 @@
-/* AETHER DRIFT / crafts.ts
+/* SKYHENGE WARRIORS / crafts.ts
    The five skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
    from rune stone where another ship would have engines.
      Kestrel    a sloop with sabre wings that sweep back

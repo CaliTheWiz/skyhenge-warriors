@@ -1,4 +1,4 @@
-/* AETHER DRIFT / state.ts
+/* SKYHENGE WARRIORS / state.ts
    The one place that knows what the game is doing. A run moves through phases; PAUSED and PHOTO_MODE
    sit on top of whichever phase is underway and hand back to it when they close. */
 import type { GameState, Overlay, RunPhase, StateView } from './types';

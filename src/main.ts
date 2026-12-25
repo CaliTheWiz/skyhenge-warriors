@@ -1,5 +1,6 @@
-/* AETHER DRIFT / main.ts
+/* SKYHENGE WARRIORS / main.ts
    GameManager runs the rules, input, HUD and loop. CameraRig owns the lens. */
+import './carry';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -16,6 +17,7 @@ import {
   MEDALS,
   MOBILE_GPU,
   STEP,
+  TOUCH,
   TAU,
   clamp,
   damp,
@@ -754,7 +756,7 @@ export class GameManager {
     this.hud = this.makeHud();
     this.ship = 'interceptor';
     try {
-      const k = localStorage.getItem('aether-drift-ship');
+      const k = localStorage.getItem('skyhenge-ship');
       if (isChassis(k)) this.ship = k;
     } catch {
       /* storage blocked */
@@ -763,14 +765,14 @@ export class GameManager {
     {
       let on = true;
       try {
-        on = localStorage.getItem('aether-drift-ghost-on') !== '0';
+        on = localStorage.getItem('skyhenge-ghost-on') !== '0';
       } catch {
         /* storage blocked */
       }
       this.toggleGhost(on);
     }
     this.keys = new Set();
-    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
+    this.inp = { steer: 0, turn: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -781,12 +783,10 @@ export class GameManager {
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
       zone: getEl('stickZone'),
-      look: getEl('lookZone'),
       stick: getEl('stick'),
       boost: getEl('btnBoost'),
       fire: getEl('btnFire'),
       bomb: getEl('btnBomb'),
-      auto: getEl('btnAuto'),
       toggle: getEl('btnTouch'),
     });
     this.board = new LeaderboardService();
@@ -1173,14 +1173,14 @@ export class GameManager {
     this.listenTo(getEl('mute'), 'click', () => this.toggleMute());
     const speed = getEl<HTMLInputElement>('lookSpeed');
     try {
-      const v = Number(localStorage.getItem('aether-drift-look'));
+      const v = Number(localStorage.getItem('skyhenge-look'));
       if (v >= 0.2 && v <= 3) this.lookSpeed = v;
     } catch {
       /* storage blocked */
     }
     const flip = getEl<HTMLInputElement>('invertY');
     try {
-      if (localStorage.getItem('aether-drift-invert') === '1') this.lookUp = -1;
+      if (localStorage.getItem('skyhenge-invert') === '1') this.lookUp = -1;
     } catch {
       /* storage blocked */
     }
@@ -1189,7 +1189,7 @@ export class GameManager {
       this.lookUp = flip.checked ? -1 : 1;
       flip.blur();
       try {
-        localStorage.setItem('aether-drift-invert', flip.checked ? '1' : '0');
+        localStorage.setItem('skyhenge-invert', flip.checked ? '1' : '0');
       } catch {
         /* storage blocked */
       }
@@ -1199,7 +1199,7 @@ export class GameManager {
     this.listenTo(speed, 'change', () => {
       speed.blur();
       try {
-        localStorage.setItem('aether-drift-look', String(this.lookSpeed));
+        localStorage.setItem('skyhenge-look', String(this.lookSpeed));
       } catch {
         /* storage blocked */
       }
@@ -1221,7 +1221,7 @@ export class GameManager {
     if (!on) g.stop();
     if (set === undefined)
       try {
-        localStorage.setItem('aether-drift-ghost-on', on ? '1' : '0');
+        localStorage.setItem('skyhenge-ghost-on', on ? '1' : '0');
       } catch {
         /* storage blocked */
       }
@@ -1286,7 +1286,8 @@ export class GameManager {
         -Math.sign(y) * smooth(LOOK.edge + 0.1, 1, Math.abs(y)) * turn * 0.6 * this.lookUp,
       );
     }
-    this.touch.merge(i);
+    i.turn = 0;
+    this.touch.merge(i, dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
   }
@@ -1383,7 +1384,7 @@ export class GameManager {
     if (quiet) return;
     this.showTab('tabShip');
     try {
-      localStorage.setItem('aether-drift-ship', k);
+      localStorage.setItem('skyhenge-ship', k);
     } catch {
       /* storage blocked */
     }
@@ -1487,7 +1488,7 @@ export class GameManager {
       }
       const a = document.createElement('a');
       a.href = u;
-      a.download = 'aether-drift.png';
+      a.download = 'skyhenge-warriors.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(u), 4000);
     }, 'image/png');
@@ -1611,7 +1612,7 @@ export class GameManager {
       this.greeted = true;
       this.hud.toast(
         this.touch.on
-          ? 'Drag the right side to look. You fly where you look'
+          ? 'Your left thumb points the nose. The ship flies itself forward'
           : 'You fly where you look. Fly through rings for speed',
         3600,
       );
@@ -2154,7 +2155,7 @@ export class GameManager {
   /* barrel roll: a fresh tap of Space with something about to hit you */
   /** Which way a roll goes: with the strafe, or either way. Positive is left. */
   get lean() {
-    const s = this.inp.steer;
+    const s = this.inp.steer || this.inp.turn;
     return s < -0.15 ? -1 : s > 0.15 ? 1 : Math.random() < 0.5 ? -1 : 1;
   }
   /** The Space move, whenever there is one in hand. */
@@ -2398,7 +2399,7 @@ export class GameManager {
     const from = this.rig.eye,
       F = this.rig.sight(),
       s = this.skiff,
-      wide = this.touch.on ? 0.12 : 0.04;
+      wide = this.touch.on ? TOUCH.cone : 0.04;
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
@@ -3309,7 +3310,7 @@ export class GameManager {
     if (playing) {
       if (!this.photo) this.readInput(dt);
     } else {
-      this.inp.steer = this.inp.lift = 0;
+      this.inp.steer = this.inp.turn = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
       this.inp.fire = false;

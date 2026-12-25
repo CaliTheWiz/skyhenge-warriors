@@ -1,4 +1,4 @@
-/* AETHER DRIFT / yard.ts
+/* SKYHENGE WARRIORS / yard.ts
    What every hull is built with: faceted solids, wing panels, and the Yard that sorts them into meshes by material. */
 import * as THREE from 'three';
 import { hash2, lerp, seeded } from './config';

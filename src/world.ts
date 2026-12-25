@@ -1,4 +1,4 @@
-/* AETHER DRIFT / world.ts
+/* SKYHENGE WARRIORS / world.ts
    The archipelago and everything ambient in it, plus the pre-allocated effect pools. */
 import * as THREE from 'three';
 import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, noise2, rand, seeded, smooth, wrapAngle, len } from './config';

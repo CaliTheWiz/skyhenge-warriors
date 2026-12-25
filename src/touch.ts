@@ -1,8 +1,9 @@
-/* AETHER DRIFT / touch.ts
-   Thumb controls for phones and tablets, plus drag and pinch for the photo camera.
+/* SKYHENGE WARRIORS / touch.ts
+   Thumb controls for phones and tablets, plus drag and pinch for the photo camera. The left thumb points the nose and the
+   ship flies itself forward, which leaves the right thumb free for the weapons and the boost.
    Everything runs on Pointer Events, so the same code can be tried with a mouse on desktop. */
-import { Vector2 } from 'three';
-import { INPUT_BUFFER, TOUCH, clamp, len } from './config';
+import { Vector2, type Vector3 } from 'three';
+import { INPUT_BUFFER, TOUCH, clamp, damp, len, wrapAngle } from './config';
 import { VIEW } from './state';
 import type { FlightInput, TouchElements, TouchInputState } from './types';
 import type { GameManager } from './main';
@@ -10,8 +11,7 @@ import type { GameManager } from './main';
 /** True on phones and tablets. Laptops that merely have a touchscreen keep desktop quality and controls. */
 export const TOUCH_DEVICE = 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches;
 
-const MODE = 'aether-drift-touch',
-  AUTO = 'aether-drift-autofire';
+const MODE = 'skyhenge-touch';
 const read = (key: string) => {
   try {
     return localStorage.getItem(key);
@@ -36,8 +36,19 @@ export class TouchController {
   game: GameManager;
   el: TouchElements;
   on: boolean;
-  auto: boolean;
-  readonly state: TouchInputState = { pointer: null, origin: new Vector2(), tilt: new Vector2(), boost: false, fire: false };
+  readonly state: TouchInputState = {
+    pointer: null,
+    origin: new Vector2(),
+    tilt: new Vector2(),
+    away: false,
+    boost: false,
+    fire: false,
+  };
+  /** The stick after a little smoothing, so the nose swings rather than snaps. */
+  private readonly swing = new Vector2();
+  private idle = 0;
+  /** Fingers on FIRE and BOOST. One that slides from either onto the other holds both. */
+  private readonly holds = new Map<number, { own: 'fire' | 'boost'; both: boolean }>();
   private readonly fingers = new Map<number, Vector2>();
   pressed: number;
   shown: boolean | null;
@@ -47,15 +58,11 @@ export class TouchController {
     this.game = game;
     this.el = el;
     this.on = false;
-    this.auto = read(AUTO) !== '0';
     this.pressed = 0;
     this.shown = null;
     this.bindStick();
-    this.bindLook(el.look);
-    this.bindLook(el.fire);
     this.bindButtons();
     this.bindPhoto(game.canvas);
-    this.setAuto(this.auto);
     const saved = read(MODE);
     this.setMode(saved === null ? TOUCH_DEVICE : saved === '1', false);
     // a finger on the glass turns the controls on for hybrid laptops, unless they were switched off by hand
@@ -75,11 +82,6 @@ export class TouchController {
     if (!on) this.release();
     this.sync();
     this.game.touchModeChanged();
-  }
-  setAuto(on: boolean) {
-    this.auto = on;
-    this.el.auto.setAttribute('aria-pressed', String(on));
-    write(AUTO, on ? '1' : '0');
   }
   /** Shows the controls only while you are flying. Called every frame; does nothing unless something changed. */
   sync() {
@@ -101,24 +103,44 @@ export class TouchController {
   release() {
     this.state.pointer = null;
     this.state.tilt.set(0, 0);
-    this.state.boost = this.state.fire = false;
+    this.state.away = this.state.boost = this.state.fire = false;
+    this.swing.set(0, 0);
+    this.holds.clear();
     this.el.stick.classList.remove('on');
     for (const b of [this.el.boost, this.el.fire, this.el.bomb]) b.classList.remove('down');
   }
 
-  /** Folds the thumbs into this frame's input. The keyboard still works and wins where both are used. */
-  merge(inp: FlightInput) {
+  /** Folds the thumbs into this frame's input and swings the view, which the nose follows. The view never rolls. The
+      keyboard still works and wins where both are used. */
+  merge(inp: FlightInput, dt: number) {
     if (!this.on) return;
-    const s = this.state,
-      x = shape(s.tilt.x),
-      y = shape(s.tilt.y);
-    if (!inp.steer) {
-      inp.steer = -x;
-      inp.analog = true;
-    }
-    if (!inp.throttle) inp.throttle = -y;
+    const g = this.game,
+      rig = g.rig,
+      s = this.state,
+      w = this.swing;
+    w.set(damp(w.x, shape(s.tilt.x), 16, dt), damp(w.y, shape(s.tilt.y), 16, dt));
+    const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
+    rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k * g.lookUp);
+    if (g.lock && s.fire) this.track(g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
+    rig.pitch = clamp(rig.pitch, -TOUCH.steep, TOUCH.steep);
+    inp.turn = -shape(s.tilt.x);
+    if (!inp.steer) inp.analog = true;
+    if (s.away && !inp.throttle) inp.throttle = s.fire && !s.boost ? TOUCH.steady : 1;
     inp.boost ||= s.boost;
-    inp.fire ||= s.fire || (this.auto && !!this.game.lock);
+    inp.fire ||= s.fire;
+    // hands off and nothing to shoot at: settle level
+    this.idle = s.pointer === null && s.away && !s.fire && !g.lock ? this.idle + dt : 0;
+    if (this.idle > TOUCH.wait) rig.pitch = damp(rig.pitch, 0, TOUCH.level, dt);
+  }
+
+  /** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
+  private track(at: Vector3, most: number, share: number) {
+    const rig = this.game.rig,
+      dx = at.x - rig.eye.x,
+      dy = at.y - rig.eye.y,
+      dz = at.z - rig.eye.z;
+    rig.yaw = wrapAngle(rig.yaw + clamp(wrapAngle(Math.atan2(-dx, -dz) - rig.yaw) * share, -most, most));
+    rig.pitch += clamp((Math.atan2(dy, len(dx, dz)) - rig.pitch) * share, -most, most);
   }
 
   /* ---------- left thumb ---------- */
@@ -134,6 +156,7 @@ export class TouchController {
       e.preventDefault();
       if (s.pointer !== null) return;
       s.pointer = e.pointerId;
+      s.away = true;
       s.origin.set(e.clientX, e.clientY);
       s.tilt.set(0, 0);
       zone.setPointerCapture(e.pointerId);
@@ -168,79 +191,69 @@ export class TouchController {
     this.game.listenTo(zone, 'lostpointercapture', up);
   }
 
-  /* ---------- right thumb: dragging turns the view, on the open glass or from the fire button ---------- */
-  bindLook(zone: HTMLElement) {
-    let id: number | null = null,
-      x = 0,
-      y = 0;
-    this.game.listenTo(zone, 'pointerdown', e => {
+  /* ---------- right thumb: buttons ---------- */
+  /** Works out what is held from every finger on FIRE and BOOST. */
+  private grip() {
+    const s = this.state;
+    s.fire = s.boost = false;
+    for (const h of this.holds.values()) {
+      if (h.both || h.own === 'fire') s.fire = true;
+      if (h.both || h.own === 'boost') s.boost = true;
+    }
+    if (s.boost) s.away = true;
+    this.el.fire.classList.toggle('down', s.fire);
+    this.el.boost.classList.toggle('down', s.boost);
+  }
+  private bindHold(own: 'fire' | 'boost', down: () => void, up: (lifted: boolean) => void) {
+    const b = this.el[own],
+      other = this.el[own === 'fire' ? 'boost' : 'fire'];
+    this.game.listenTo(b, 'pointerdown', e => {
       e.preventDefault();
-      if (id !== null) return;
-      id = e.pointerId;
-      x = e.clientX;
-      y = e.clientY;
-      zone.setPointerCapture(id);
+      b.setPointerCapture(e.pointerId);
+      this.holds.set(e.pointerId, { own, both: false });
+      this.grip();
+      down();
     });
-    this.game.listenTo(zone, 'pointermove', e => {
-      if (e.pointerId !== id) return;
-      const k = TOUCH.look * this.game.lookSpeed;
-      this.game.rig.gaze((e.clientX - x) * k, (y - e.clientY) * k * this.game.lookUp);
-      x = e.clientX;
-      y = e.clientY;
+    this.game.listenTo(b, 'pointermove', e => {
+      const h = this.holds.get(e.pointerId);
+      if (!h) return;
+      const o = other.getBoundingClientRect(),
+        both = len(e.clientX - o.x - o.width / 2, e.clientY - o.y - o.height / 2) < o.width / 2 + 6;
+      if (both === h.both) return;
+      h.both = both;
+      this.grip();
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      this.game.listenTo(zone, type, e => {
-        if (e.pointerId === id) id = null;
+      this.game.listenTo(b, type, e => {
+        if (!this.holds.delete(e.pointerId)) return;
+        this.grip();
+        up(type === 'pointerup');
       });
   }
-
-  /* ---------- right thumb: buttons ---------- */
   bindButtons() {
-    const { boost, fire, bomb, auto, toggle, layer } = this.el,
-      hold = (b: HTMLElement, down: () => void, up: (lifted: boolean) => void) => {
-        let id: number | null = null;
-        this.game.listenTo(b, 'pointerdown', e => {
-          e.preventDefault();
-          if (id !== null) return;
-          id = e.pointerId;
-          b.setPointerCapture(id);
-          b.classList.add('down');
-          down();
-        });
-        const end = (e: PointerEvent) => {
-          if (e.pointerId !== id) return;
-          id = null;
-          b.classList.remove('down');
-          up(e.type === 'pointerup');
-        };
-        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.game.listenTo(b, type, end);
-      };
-    hold(
-      boost,
+    const { bomb, toggle, layer } = this.el;
+    this.bindHold(
+      'boost',
       () => {
-        this.state.boost = true;
         this.pressed = performance.now();
         this.game.rollBuffer = INPUT_BUFFER.roll; // same buffered parry as the Space key
       },
       lifted => {
-        this.state.boost = false;
         if (lifted && performance.now() - this.pressed < TOUCH.tap * 1000) this.game.freeRoll();
       },
     );
-    hold(
-      fire,
-      () => (this.state.fire = true),
-      () => (this.state.fire = false),
-    );
-    hold(
-      bomb,
-      () => (this.game.bombBuffer = INPUT_BUFFER.bomb),
+    this.bindHold(
+      'fire',
+      () => {},
       () => {},
     );
-    this.game.listenTo(auto, 'pointerdown', e => {
+    this.game.listenTo(bomb, 'pointerdown', e => {
       e.preventDefault();
-      this.setAuto(!this.auto);
+      bomb.classList.add('down');
+      this.game.bombBuffer = INPUT_BUFFER.bomb;
     });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const)
+      this.game.listenTo(bomb, type, () => bomb.classList.remove('down'));
     this.game.listenTo(toggle, 'click', () => {
       this.setMode(!this.on);
       toggle.blur();

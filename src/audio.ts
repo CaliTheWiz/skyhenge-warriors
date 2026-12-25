@@ -1,4 +1,4 @@
-/* AETHER DRIFT / audio.ts
+/* SKYHENGE WARRIORS / audio.ts
    Every sound is synthesised here. Signal flow:
 
      engine, wind, foley, one-shots ─┬─► master ─► slow-motion filter ─► compressor ─► speakers

@@ -1,4 +1,4 @@
-/* AETHER DRIFT / layout.ts
+/* SKYHENGE WARRIORS / layout.ts
    The map as plain data. Three tiers share one sky: the canyon under the clouds, the main islands, and the sky islands.
    Heights are metres; the cloud layer sits at CFG.seaY. Every `under` value is a height to look down from, so a spot can
    name the surface it means where several are stacked (90 finds the main islands, -40 the canyon). */

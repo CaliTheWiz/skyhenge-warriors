@@ -1,9 +1,9 @@
-# Aether Drift
+# Skyhenge Warriors
 
 A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
 clouds, free the Gatekeeper to open the sky, then fight the Aether Warden across the whole map.
 
-**Play:** https://calithewiz.github.io/aether-drift/
+**Play:** https://calithewiz.github.io/skyhenge-warriors/
 
 ## Put it on an iPhone home screen
 

@@ -694,11 +694,18 @@ button:focus-visible {
   text-wrap: balance;
 }
 #mark {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 560px;
+  margin-bottom: 18px;
+}
+#mark svg {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
-  margin-bottom: 18px;
+  filter: drop-shadow(0 1px 8px rgba(42, 26, 74, 0.5));
 }
 #mark path {
   fill: none;
@@ -914,6 +921,8 @@ body.touch #kit dt[data-k='boost']::after {
   padding: 4px 6px;
 }
 body.touch .keys,
+body.touch .mouse,
+body:not(.touch) .thumb,
 body:not(.touch) .thumbs {
   display: none;
 }
@@ -989,13 +998,6 @@ body:not(.touch) .thumbs {
 #stick.on {
   opacity: 1;
 }
-#lookZone {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 50%;
-}
 /* shows where the left thumb goes until it has been used once */
 #stick:not(.used) {
   left: calc(96px + var(--l));
@@ -1003,7 +1005,7 @@ body:not(.touch) .thumbs {
   opacity: 0.75;
 }
 #stick:not(.used)::after {
-  content: 'FLY';
+  content: 'STEER';
   position: absolute;
   left: -40px;
   width: 80px;
@@ -1044,11 +1046,11 @@ body:not(.touch) .thumbs {
   letter-spacing: 0.04em;
 }
 #btnBoost {
-  right: calc(20px + var(--r));
+  right: calc(146px + var(--r));
   bottom: calc(20px + var(--b));
-  width: 116px;
-  height: 116px;
-  font-size: 19px;
+  width: 98px;
+  height: 98px;
+  font-size: 17px;
   background: rgba(60, 150, 150, 0.36);
   border-color: rgba(125, 245, 226, 0.65);
 }
@@ -1067,15 +1069,17 @@ body:not(.touch) .thumbs {
   color: var(--dusk);
 }
 #btnFire {
-  right: calc(148px + var(--r));
-  bottom: calc(26px + var(--b));
-  width: 80px;
-  height: 80px;
-  font-size: 17px;
+  right: calc(20px + var(--r));
+  bottom: calc(20px + var(--b));
+  width: 120px;
+  height: 120px;
+  font-size: 21px;
+  background: rgba(255, 138, 76, 0.34);
+  border-color: rgba(255, 198, 107, 0.75);
 }
 #btnBomb {
-  right: calc(126px + var(--r));
-  bottom: calc(118px + var(--b));
+  right: calc(120px + var(--r));
+  bottom: calc(126px + var(--b));
   width: 78px;
   height: 78px;
   font-size: 15px;
@@ -1095,17 +1099,6 @@ body:not(.touch) .thumbs {
   width: 6px;
   height: 6px;
   border-width: 1px;
-}
-#btnAuto {
-  right: calc(40px + var(--r));
-  bottom: calc(150px + var(--b));
-  width: 72px;
-  height: 72px;
-  font-size: 13px;
-}
-#btnAuto[aria-pressed='true'] {
-  background: rgba(255, 198, 107, 0.4);
-  border-color: var(--sun);
 }
 #touch button.down {
   background: rgba(255, 243, 220, 0.88);
@@ -1551,8 +1544,12 @@ body.ready #fail.on {
     padding-bottom: calc(12px + var(--b));
   }
   #mark {
-    width: 78%;
-    margin-bottom: 9px;
+    width: 240px;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  #mark path {
+    stroke-width: 9;
   }
   #title p {
     font-size: 14px;
@@ -1842,17 +1839,12 @@ body.ready #fail.on {
   #stick:not(.used) {
     top: calc(100% - 156px - var(--b));
   }
-  #btnBoost {
+  #btnBoost,
+  #btnFire {
     bottom: calc(66px + var(--b));
   }
-  #btnFire {
-    bottom: calc(72px + var(--b));
-  }
   #btnBomb {
-    bottom: calc(164px + var(--b));
-  }
-  #btnAuto {
-    bottom: calc(194px + var(--b));
+    bottom: calc(172px + var(--b));
   }
   #toast {
     white-space: normal;
@@ -1925,5 +1917,20 @@ body.ready #fail.on {
   }
   #skins svg {
     width: 12px;
+  }
+}
+/* the smallest phones held sideways */
+@media (max-height: 520px) and (max-width: 700px) {
+  .go {
+    gap: 6px;
+  }
+  #skins button {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  #launch {
+    padding-left: 11px;
+    padding-right: 11px;
+    letter-spacing: 0.04em;
   }
 }

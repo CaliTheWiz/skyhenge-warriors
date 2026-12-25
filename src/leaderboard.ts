@@ -1,11 +1,11 @@
-/* AETHER DRIFT / leaderboard.ts
+/* SKYHENGE WARRIORS / leaderboard.ts
    Top pilots, kept in this device's own storage. Nothing is sent anywhere.
    Leaderboard holds the scores. BoardPanel draws them. */
 import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, fmtTime } from './config';
 import type { StoredRun, LeaderboardEntry, RunResult, PanelElements, SubmitResult } from './types';
 
-const STORE = 'aether-drift-board',
-  CALLSIGN = 'aether-drift-callsign';
+const STORE = 'skyhenge-board',
+  CALLSIGN = 'skyhenge-callsign';
 
 /* ---------- storage that never throws (private windows can block it) ---------- */
 const load = (key: string, fallback: unknown): unknown => {

@@ -1,4 +1,4 @@
-/* AETHER DRIFT / entities.ts
+/* SKYHENGE WARRIORS / entities.ts
    Everything that flies, shoots or gets shot: PlayerSkiff, SentinelDrone, AetherWarden, GhostRacer and their targets. */
 import * as THREE from 'three';
 import {
@@ -546,9 +546,10 @@ export class PlayerSkiff {
       C = Math.cos(inp.yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch),
-      idle = Math.abs(inp.steer) + Math.abs(inp.throttle) + Math.abs(inp.lift) < 0.2,
+      side = inp.steer || inp.turn,
+      idle = Math.abs(side) + Math.abs(inp.throttle) + Math.abs(inp.lift) < 0.2,
       f = idle ? 1 : inp.throttle;
-    return _v3.set(-S * cp * f - C * inp.steer, sp * f + inp.lift, -C * cp * f + S * inp.steer).normalize();
+    return _v3.set(-S * cp * f - C * side, sp * f + inp.lift, -C * cp * f + S * side).normalize();
   }
   /** Steps back to where it was two seconds ago, with the hull it had then. */
   private rewind() {
@@ -608,9 +609,10 @@ export class PlayerSkiff {
       f = Math.max(f, this.shove); // bursts lift forward speed instantly
       this.shove = 0;
     }
-    this.steer = damp(this.steer, inp.steer, inp.steer ? 11 : 9, dt);
+    const lean = inp.steer || inp.turn;
+    this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
-    const leaning = Math.abs(inp.steer) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts
+    const leaning = Math.abs(lean) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts
     if (!this.drift && inp.boost && leaning && this.speed > 15) {
       this.drift = true;
       this.charge = 0;
@@ -1992,7 +1994,7 @@ export class GhostRacer {
   kinds: Record<ChassisId, THREE.Mesh>;
 
   constructor(scene: THREE.Scene, skiff: PlayerSkiff) {
-    this.key = 'aether-drift-ghost-4';
+    this.key = 'skyhenge-ghost-4';
     this.enabled = true;
     this.max = 4000;
     this.rec = new Int16Array(this.max * 7);

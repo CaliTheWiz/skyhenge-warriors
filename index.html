@@ -7,19 +7,19 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Aether Drift" />
+    <meta name="apple-mobile-web-app-title" content="Skyhenge" />
     <meta
       name="description"
       content="Fly an aether skiff from a molten canyon up through the clouds to the sky islands, break the crystals, free the Gatekeeper and face the Aether Warden."
     />
-    <title>Aether Drift</title>
+    <title>Skyhenge Warriors</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="view" tabindex="0" aria-label="Aether Drift game view"></canvas>
+    <canvas id="view" tabindex="0" aria-label="Skyhenge Warriors game view"></canvas>
 
     <div id="hud" aria-hidden="true">
       <div id="top" class="glass">
@@ -81,19 +81,30 @@
     <section id="title" class="screen on">
       <div class="in">
         <div class="hero">
-          <svg id="mark" viewBox="-6 -6 1020 112" role="img" aria-label="Aether Drift">
-            <path d="M0 100L34 0L68 100M13 64H55" />
-            <path d="M171 14.3A50 50 0 1 0 171 85.7M86 50H160" />
-            <path d="M193 0H261M227 0V100" />
-            <path d="M291 0V100M353 0V100M291 50H353" />
-            <path d="M468 14.3A50 50 0 1 0 468 85.7M383 50H457" />
-            <path d="M500 100V0H528A27 27 0 0 1 528 54H500M528 54L559 100" />
-            <path d="M650 0V100H666A50 50 0 0 0 666 0Z" />
-            <path d="M748 100V0H776A27 27 0 0 1 776 54H748M776 54L807 100" />
-            <path d="M840 0V100" />
-            <path d="M924 0H872V100M872 48H914" />
-            <path d="M940 0H1008M974 0V100" />
-          </svg>
+          <div id="mark" role="img" aria-label="Skyhenge Warriors">
+            <svg viewBox="-4 -4 808 108">
+              <path d="M54 17C49 6 41 0 29 0C14 0 4 9 4 23C4 39 16 44 30 49C46 54 56 61 56 76C56 91 45 100 29 100C15 100 5 93 0 81" />
+              <path d="M94.1 0V100M151.1 0L94.1 60M116.1 37L154.1 100" />
+              <path d="M176.3 0L209.3 50V100M242.3 0L209.3 50" />
+              <path d="M276.4 0V100M338.4 0V100M276.4 50H338.4" />
+              <path d="M459.6 14.3A50 50 0 1 0 459.6 85.7M374.6 50H448.6" />
+              <path d="M491.7 100V0L555.7 100V0" />
+              <path d="M678.9 14.3A50 50 0 1 0 678.9 85.7V56H649.9" />
+              <path d="M800 14.3A50 50 0 1 0 800 85.7M715 50H789" />
+            </svg>
+            <svg viewBox="-4 -4 808 54">
+              <path d="M0 0L12.9 46L25.8 6.4L38.6 46L51.5 0" />
+              <path d="M121.5 46L137.2 0L152.8 46M127.5 29.4H146.8" />
+              <path d="M230.8 46V0H243.7A12.4 12.4 0 0 1 243.7 24.8H230.8M243.7 24.8L257.9 46" />
+              <path d="M339.9 46V0H352.8A12.4 12.4 0 0 1 352.8 24.8H339.9M352.8 24.8L367.1 46" />
+              <path d="M453.1 0V46" />
+              <path d="M562.1 0A23 23 0 1 0 562.1 46A23 23 0 1 0 562.1 0Z" />
+              <path d="M667.1 46V0H680A12.4 12.4 0 0 1 680 24.8H667.1M680 24.8L694.2 46" />
+              <path
+                d="M799.1 7.8C796.8 2.8 793.1 0 787.6 0C780.7 0 776.1 4.1 776.1 10.6C776.1 17.9 781.6 20.2 788 22.5C795.4 24.8 800 28.1 800 35C800 41.9 794.9 46 787.6 46C781.1 46 776.5 42.8 774.2 37.3"
+              />
+            </svg>
+          </div>
           <p>Break the crystals, free the Gatekeeper to open the sky, then face the Aether Warden.</p>
           <div id="ships" role="radiogroup" aria-label="Choose a ship"></div>
           <div id="about" class="glass" aria-live="polite">
@@ -148,19 +159,19 @@
             </dl>
             <dl class="thumbs">
               <dt>Left thumb</dt>
-              <dd>Fly; up goes where you look, sky included</dd>
-              <dt>Right thumb</dt>
-              <dd>Drag to look and aim</dd>
-              <dt>Wind columns</dt>
-              <dd>Carry you up; dive to drop through</dd>
+              <dd>Points the nose; the ship flies itself forward</dd>
+              <dt>FIRE</dt>
+              <dd>Hold to shoot; slows you a little to aim</dd>
               <dt>Hold BOOST</dt>
-              <dd>Boost, or drift while going sideways</dd>
+              <dd>Boost, or drift while turning hard</dd>
               <dt>Tap BOOST</dt>
               <dd>Your ship's move; timed right, it returns shots</dd>
+              <dt>Slide FIRE to BOOST</dt>
+              <dd>Does both with one thumb</dd>
               <dt>BOMB</dt>
               <dd>Your ship's bomb; blue charges store extras</dd>
-              <dt>AUTO FIRE</dt>
-              <dd>Shoots whatever is in your sights</dd>
+              <dt>Wind columns</dt>
+              <dd>Carry you up; dive to drop through</dd>
             </dl>
           </div>
           <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
@@ -172,7 +183,10 @@
       <div class="card glass">
         <h2>Paused</h2>
         <p class="say">The clock is stopped.</p>
-        <label class="speed" for="lookSpeed">Look speed<input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1" /></label>
+        <label class="speed" for="lookSpeed"
+          ><span class="mouse">Look speed</span><span class="thumb">Steering speed</span
+          ><input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1"
+        /></label>
         <label class="speed" for="invertY">Flip up and down<input id="invertY" type="checkbox" /></label>
         <div class="acts">
           <button class="btn main" id="resume">Resume</button><button class="btn glass" id="again1">Restart</button
@@ -237,9 +251,7 @@
     </div>
     <div id="touch" aria-hidden="true">
       <div id="stickZone"></div>
-      <div id="lookZone"></div>
       <div id="stick"><i></i></div>
-      <button id="btnAuto" class="glass" tabindex="-1" aria-pressed="true">AUTO<br />FIRE</button>
       <button id="btnFire" class="glass" tabindex="-1">FIRE</button>
       <button id="btnBomb" class="nuke glass" tabindex="-1">
         <b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>

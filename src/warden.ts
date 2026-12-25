@@ -1,4 +1,4 @@
-/* AETHER DRIFT / warden.ts
+/* SKYHENGE WARRIORS / warden.ts
    The Aether Warden: a gyroscope of obsidian rune plates round a burning core. The fight crosses the whole map.
    anchors  it hangs over the altar, tied to four pylons in four corners of the world
    sky      cut loose, it flies the rim of the sky islands with its core open

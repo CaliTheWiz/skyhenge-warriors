@@ -1,4 +1,4 @@
-/* AETHER DRIFT / foes.ts
+/* SKYHENGE WARRIORS / foes.ts
    What the crystals call up: flankers in the sky, rune turrets on the islands, plated brutes in the canyon.
    Every foe belongs to a crystal. While it stands it keeps replacing them; when it breaks, they fall with it. */
 import * as THREE from 'three';

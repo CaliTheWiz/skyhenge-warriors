@@ -1,4 +1,4 @@
-/* AETHER DRIFT / textures.ts
+/* SKYHENGE WARRIORS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
 import { CFG, PALETTE, clamp, hash2, lerp, seeded, smooth } from './config';

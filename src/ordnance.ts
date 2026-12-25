@@ -1,4 +1,4 @@
-/* AETHER DRIFT / ordnance.ts
+/* SKYHENGE WARRIORS / ordnance.ts
    The energy bomb and the charges that refill it: what they look like and how they move. The rules live in GameManager. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, rand, seeded, smooth } from './config';

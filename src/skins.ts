@@ -1,9 +1,9 @@
-/* AETHER DRIFT / skins.ts
+/* SKYHENGE WARRIORS / skins.ts
    Which skins have been earned and which are worn, kept on this device. Every ship starts with its own craft; its relic
    comes with beating the Aether Warden in it. */
 import type { ChassisId, Skin } from './types';
 
-const STORE = 'aether-drift-skins';
+const STORE = 'skyhenge-skins';
 const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 export class SkinLocker {
