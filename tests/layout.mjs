@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board'],
+    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#photoBar', '#lens'],
@@ -75,12 +75,13 @@ const audit = (page, size) =>
               [q, b] = boxes[j],
               x = Math.min(a.right, b.right) - Math.max(a.left, b.left),
               y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+              nested = document.querySelector(p).contains(document.querySelector(q)) || document.querySelector(q).contains(document.querySelector(p)),
               // round buttons may share a corner of their boxes without touching
               apart =
                 ROUND.includes(p) &&
                 ROUND.includes(q) &&
                 Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2) > (a.width + b.width) / 2;
-            if (x > 1 && y > 1 && !apart) out.push(`${p} and ${q} overlap by ${Math.round(x)} by ${Math.round(y)} px`);
+            if (x > 1 && y > 1 && !apart && !nested) out.push(`${p} and ${q} overlap by ${Math.round(x)} by ${Math.round(y)} px`);
           }
       }
       return [...new Set(out)];
@@ -89,7 +90,8 @@ const audit = (page, size) =>
   );
 
 export default async ({ browser, url }) => {
-  for (const size of [...PHONES, ...DESKTOPS]) {
+  const left = [...PHONES, ...DESKTOPS],
+    one = async size => {
     const [name, w, h, side, top, bottom] = size,
       phone = PHONES.includes(size),
       { page, context, errors } = await openGame(browser, url, { w, h, phone, insets: { left: side, right: side, top, bottom } }),
@@ -104,13 +106,18 @@ export default async ({ browser, url }) => {
     await look('title');
     const low = await page.evaluate(b => document.getElementById('launch').getBoundingClientRect().bottom > innerHeight - b, bottom);
     if (low) found.push('title: the launch button is below the bottom of the screen');
-    for (const tab of ['tabShip', 'tabHelp']) {
-      await page.evaluate(t => game.showTab(t), tab);
+    if (phone) {
+      // the start menu has to leave the scene in view
+      const open = await page.evaluate(() => (document.getElementById('ships').getBoundingClientRect().top - document.getElementById('mark').getBoundingClientRect().bottom) / innerHeight);
+      if (open < 0.35) found.push(`title: only ${Math.round(open * 100)}% of the height is left clear for the scene`);
+    }
+    for (const tab of ['tabPilots', 'tabShip', 'tabHelp']) {
+      await page.click('#' + tab);
       await look(tab);
     }
     // in flight, with the longest message the game shows
     await page.evaluate(() => {
-      game.showTab('tabPilots');
+      game.openPanel(false);
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
       game.hud.toast('The Gatekeeper wakes. Break the four crystal shackles on its body', 9000);
@@ -165,5 +172,7 @@ export default async ({ browser, url }) => {
       fresh = [...found.filter(f => !KNOWN.some(([test]) => test.test(f))), ...errors];
     check(!fresh.length, name + fresh.map(f => '\n         ' + f).join('') + known.map(([, why]) => '\n         known: ' + why).join(''));
     await context.close();
-  }
+  };
+  // a few sizes side by side, because each one draws in software and takes a while
+  await Promise.all([1, 2, 3].map(async () => { while (left.length) await one(left.shift()); }));
 };

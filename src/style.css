@@ -2127,3 +2127,128 @@ body.ready #load {
     text-align: right;
   }
 }
+
+/* ---------- start menu on phones ----------
+   The scene is the picture, so the menu keeps to the edges: the name on top, the ships and the launch button along the
+   bottom. The panel is only a row of tabs until one is tapped. */
+#tabClose {
+  display: none;
+}
+@media (max-width: 768px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  #title {
+    background: linear-gradient(0deg, rgba(42, 26, 74, 0.6), rgba(42, 26, 74, 0) 42%);
+  }
+  #title .in {
+    height: 100%;
+    min-height: 0;
+    align-content: stretch;
+  }
+  .hero {
+    display: contents;
+  }
+  #title .hero > p {
+    display: none;
+  }
+  #mark {
+    grid-area: mark;
+    align-self: start;
+    margin: 0;
+    filter: drop-shadow(0 1px 8px rgba(42, 26, 74, 0.7));
+  }
+  #ships {
+    grid-area: ships;
+    margin: 0;
+  }
+  .go {
+    grid-area: go;
+  }
+  #title #board {
+    grid-area: board;
+    min-width: 0;
+  }
+  #title:not(.info) #board {
+    container-type: normal; /* as wide as its tabs */
+    padding: 4px;
+  }
+  #title:not(.info) .tabs {
+    margin: 0;
+    justify-content: space-around;
+  }
+  #title:not(.info) #board > :not(.tabs) {
+    display: none;
+  }
+  #title:not(.info) .tabs button[aria-selected='true'] {
+    background: none;
+    color: rgba(255, 243, 220, 0.78);
+  }
+  #title .feed {
+    display: none;
+  }
+  #title.info #tabClose {
+    display: grid;
+    margin-left: auto;
+    padding: 9px;
+  }
+  #tabClose svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+  }
+  #title #about {
+    display: grid;
+    flex: none;
+    margin: 0 0 8px;
+  }
+  #title #about .stats {
+    display: grid;
+  }
+  #title #about:has(+ #kit[hidden]) {
+    display: none;
+  }
+}
+@media (max-width: 768px) and (orientation: portrait) {
+  #title .in {
+    grid-template: 'mark' auto '.' minmax(0, 1fr) 'ships' auto 'go' auto 'board' auto / minmax(0, 1fr);
+    gap: 10px;
+    padding: calc(18px + var(--t)) calc(18px + var(--r)) calc(14px + var(--b)) calc(18px + var(--l));
+  }
+  #mark {
+    width: min(270px, 80vw);
+    justify-self: center;
+  }
+  #title #board {
+    max-height: calc(100dvh - 330px - var(--t) - var(--b));
+  }
+  #rotate {
+    top: calc(104px + var(--t));
+  }
+  body.touch #title.on.info ~ #rotate {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #title .in {
+    grid-template: 'mark board' auto '. board' minmax(0, 1fr) 'ships go' auto / minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  #mark {
+    width: 180px;
+  }
+  #title #board {
+    align-self: start;
+    justify-self: end;
+    max-height: 100%;
+  }
+  #title.info #board {
+    width: min(330px, 46vw);
+  }
+  #ships {
+    max-width: 380px;
+  }
+  .go {
+    align-self: end;
+  }
+}

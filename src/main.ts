@@ -80,6 +80,8 @@ declare global {
     game?: GameManager;
   }
 }
+/** Phone-sized windows, where the title screen folds its panel away. The same query is in style.css. */
+const SMALL = matchMedia('(max-width: 768px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
 const DEBUG = import.meta.env.MODE === 'test' && location.hash === '#debug';
 /** True while the player is typing, so letters in a callsign never reach the game. */
 const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
@@ -997,6 +999,18 @@ export class GameManager {
     const mark = getEl('mark').getBoundingClientRect(),
       side = getEl('board').getBoundingClientRect();
     if (!mark.width) return;
+    if (SMALL.matches) {
+      // the scene has the middle of the screen, between the name and the ships, beside the panel if that is open
+      const top = mark.bottom,
+        room = Math.max(90, getEl('ships').getBoundingClientRect().top - top),
+        wide = this.W > this.H && getEl('title').classList.contains('info') ? side.left : this.W,
+        per = 0.849 / this.H,
+        s = this.rig.stage;
+      s.x = wide / 2 / this.W;
+      s.y = (top + room * 0.5) / this.H;
+      s.R = clamp(Math.max(6.6 / (per * wide * 0.8), 6.2 / (per * room * 0.8)), 9.5, 27);
+      return;
+    }
     const beside = side.top < mark.bottom && side.left > mark.left + 40,
       freeW = beside ? side.left : this.W,
       freeH = Math.max(mark.top, this.H * 0.16),
@@ -1174,7 +1188,16 @@ export class GameManager {
       document.body.classList.add('norotate');
       this.stageTitle();
     });
-    for (const tab of ['tabPilots', 'tabShip', 'tabHelp']) this.listenTo(getEl(tab), 'click', () => this.showTab(tab));
+    for (const tab of ['tabPilots', 'tabShip', 'tabHelp'])
+      this.listenTo(getEl(tab), 'click', () => {
+        const open = getEl('title').classList.contains('info') && getEl(tab).getAttribute('aria-selected') === 'true';
+        this.showTab(tab);
+        this.openPanel(!open); // on a phone, a second tap on the same tab closes it
+      });
+    this.listenTo(getEl('tabClose'), 'click', () => this.openPanel(false));
+    const seat = () => (SMALL.matches ? getEl('kit') : getEl('title').querySelector('.go'))?.before(getEl('about'));
+    seat(); // phones read about the ship inside its tab, which leaves the scene clear
+    SMALL.addEventListener('change', seat, { signal: this.life.signal });
     this.listenTo(this.field, 'focus', () => this.field.select()); // typing replaces the suggested tag
     this.listenTo(this.field, 'input', () => (this.field.value = cleanName(this.field.value)));
     this.listenTo(getEl('post'), 'submit', e => {
@@ -1321,6 +1344,12 @@ export class GameManager {
     }
   }
 
+  /** Phones keep the panel shut to a row of tabs until one is tapped. Wider screens always show it. */
+  openPanel(on: boolean) {
+    getEl('title').classList.toggle('info', on);
+    this.stageTitle();
+  }
+
   /* ---- state ---- */
   /* ---- hangar ---- */
   cards() {
@@ -1436,7 +1465,7 @@ export class GameManager {
     this.keys.clear();
     this.audio.suspend(false); // the pause screen had silenced it
     this.last = performance.now();
-    this.stageTitle();
+    this.openPanel(false);
     getEl('launch').focus({ preventScroll: true });
   }
 
