@@ -18,9 +18,12 @@ npm install
 npm run dev        # play it locally with live reload
 npm run build      # type check and build into dist/
 npm run preview    # serve the built version
+npm test           # play the game in a real browser and check every screen; needs Chrome
 ```
 
 Every push to `main` builds the game and updates the playable link.
+
+[AGENTS.md](AGENTS.md) has the project's rules, how the tests work, and why the game is the way it is.
 
 ## Where things are
 
@@ -34,5 +37,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, bombs and barrels |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
 | `src/main.ts` | The game loop, HUD and menus |
+| `src/touch.ts` | Thumb controls for phones |
+| `tests/` | Automatic tests, with a pilot that flies whole runs |
 
 Models, textures and sound are all generated in code. Scores, skins and the ghost are saved only on the player's own device.
