@@ -22,3 +22,7 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/
+
+# test output
+.test-build/
+shots/
