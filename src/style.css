@@ -1483,6 +1483,7 @@ dt {
 #fail {
   position: fixed;
   inset: 0;
+  z-index: 5; /* above the loading screen, or a failed start would look like an endless load */
   display: grid;
   visibility: hidden;
   animation: never-started 0s 8s forwards;
