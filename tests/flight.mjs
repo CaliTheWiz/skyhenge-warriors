@@ -118,7 +118,7 @@ export default async ({ browser, url }) => {
     check(b.side > 25 && Math.abs(b.yaw - a.yaw) < 0.01, `Dragonfly: the stick to the right slides it right (${b.side.toFixed(0)} m/s) and leaves the view alone`);
     await let_go(1);
 
-    // Scarab: its engine winds up, so it creeps and then charges, and it stops dead
+    // Scarab: its engine winds up, so it creeps and then charges, and it skids to a stop
     await fresh(page, 'vanguard');
     const top = await page.evaluate(() => game.skiff.st.cruise);
     await touch('touchStart', [[1, ...box]]);
@@ -129,16 +129,18 @@ export default async ({ browser, url }) => {
     b = await read(page);
     await let_go(15);
     c = await read(page);
+    await run(page, 60);
+    const d = await read(page);
     check(
-      a.fwd < top * 0.15 && b.fwd > top * 0.8 && c.speed < 3,
-      `Scarab: creeps while its engine winds up (${a.fwd.toFixed(0)} of ${top} m/s after half a second), then charges (${b.fwd.toFixed(0)} m/s after two and a half) and stops dead (${c.speed.toFixed(1)} m/s a quarter second after letting go)`,
+      a.fwd < top * 0.15 && b.fwd > top * 0.8 && c.speed > top * 0.35 && d.speed < 3,
+      `Scarab: creeps while its engine winds up (${a.fwd.toFixed(0)} of ${top} m/s after half a second), then charges (${b.fwd.toFixed(0)} m/s after two and a half) and skids to a stop (${c.speed.toFixed(0)} m/s a quarter second after letting go, ${d.speed.toFixed(1)} a second after that)`,
     );
     await run(page, 60); // long enough for the engine to go cold
     await stick(1, 0, 30);
     a = await read(page);
     await run(page, 120);
     b = await read(page);
-    check(a.side < 6 && b.side > 18, `Scarab: sideways is heavy too (${a.side.toFixed(0)} m/s after half a second, ${b.side.toFixed(0)} after two and a half)`);
+    check(a.side < 6 && b.side > top * 0.5, `Scarab: sideways is heavy too (${a.side.toFixed(0)} m/s after half a second, ${b.side.toFixed(0)} after two and a half)`);
     await let_go(1);
 
     // Manta: keeps its course while you look elsewhere

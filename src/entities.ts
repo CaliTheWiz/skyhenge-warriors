@@ -653,7 +653,7 @@ export class PlayerSkiff {
     else this.boost = Math.min(st.cell, this.boost + dt * (inp.boost ? 0 : 0.09)); // an empty cell refills once you let go
     if (this.boosting && !was && this.boostCd <= 0) {
       this.boostCd = 0.9;
-      if (st.drive === 'afterburner') this.shove = 78; // the stoop: straight to full speed
+      if (st.drive === 'afterburner') this.shove = 84; // the stoop: straight to full speed
       this.onBoost();
     }
     if (st.drive === 'phase' && this.boosting) {
@@ -727,8 +727,8 @@ export class PlayerSkiff {
       s = damp(s, ws, k, dt);
       u = damp(u, 0, k, dt);
     } else if (st.trait === 'planted') {
-      // the Scarab: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it stops
-      // the moment the stick is let go. Boost has it wound up at once
+      // the Scarab: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it skids
+      // to a stop when the stick is let go. Boost has it wound up at once
       // (easing the stick back a little only eases the speed back, or an unsteady thumb would keep slamming the brakes)
       const held = Math.abs(wf) + Math.abs(ws) > 0.05 * top;
       this.revs = clamp(this.revs + dt * (push ? 4 : held ? 1 / FLIGHT.windUp : -1 / FLIGHT.windDown), 0, 1);

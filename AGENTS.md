@@ -36,8 +36,8 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-26, with each ship flying its own way, it finished 10 of 10 runs in 123 to 199 seconds, with over 490 seconds left
-  on the clock. It flies the Kestrel by looking where it wants to go, because the Kestrel can't slide sideways.
+  2026-12-26, with each ship flying its own way and its numbers spread apart, it finished 10 of 10 runs in 133 to 200
+  seconds, with over 490 seconds left on the clock. It flies the Kestrel by looking where it wants to go, because the Kestrel can't slide sideways.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
 - Enemies wake 2.5 seconds into a run, and one stray shot knocks a coasting ship about. `flight` keeps them asleep while it
@@ -108,9 +108,9 @@ small on purpose:
   | --- | --- |
   | Dragonfly | Free: the same in every direction, stops on the spot. This is how every ship flew before |
   | Kestrel | A jet: forward is thrust, sideways banks the view round, back brakes. It never slides sideways or backs up |
-  | Scarab | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Stops dead when you let go |
+  | Scarab | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Manta | A glider: slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Push against it to brake |
-  | Orrery | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight winds its speed up |
+  | Orrery | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight spins its speed up |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Scarab, Manta and
   Orrery sped up and slowed down, and the Orrery circled only with a target locked. The owner flew it and said only the
@@ -120,6 +120,15 @@ small on purpose:
   is that it only moves while you push, so you can always stop.
 - The Scarab only eases off when the stick is eased back, and brakes hard only when it is let go or reversed. Braking hard on
   any drop made it crawl under an unsteady thumb; the pilot lost three runs in a row that way.
+- **No two ships should share a number either.** After the handling was settled the owner reviewed all five side by side
+  and asked for the overlaps to go. So the numbers are spread on purpose, with gaps big enough to feel: cruise speed 34 to
+  54, hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
+  Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
+  follow cruise speed and hull.
+- The Scarab used to stop dead, like the Dragonfly. The heaviest ship should not stop like the lightest, so it skids.
+- The Orrery's boost is slow (50) because its spin adds up to 26 on top, and at 60 a spun-up Orrery out-boosted the Kestrel.
+  Its build-up is called spinning up, so that it is not confused with the Scarab's engine winding up.
+- The Manta's hull was tried at 50 and the pilot lost twice to the Warden with thumbs; at 55 it finishes.
 - The Manta fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
   other ships, so the glide can be seen.
