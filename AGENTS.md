@@ -31,6 +31,9 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - Pictures land in `shots/`. **Look at them.** Tests can't see ugly or confusing.
+- `node tests/look.mjs` poses the showcase scene and saves pictures for judging lighting and materials. It checks nothing. Run it
+  on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
+  shrunken picture looks hazy.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
@@ -81,6 +84,23 @@ target; that is aim help, not auto-fire.
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.
 
+### Lighting and materials
+
+- The owner asked what big games do to make lighting and textures sit together, and chose to see it on **one showcase scene
+  first**: the Sun Gate island, the Kestrel and the Gatekeeper. Everything else still uses the older materials on purpose, until
+  the owner has judged the look.
+- The showcase gets four things, all from `src/bake.ts` and `src/patina.ts`: shade baked into creases and under whatever stands
+  on the ground, one shared stone, gold and rune material, worn edges with grime in the hollows, and light that travels (warm
+  bounce off sunlit ground, rune glow on the stone around it, lava light from below in the canyon).
+- It is worked out once while the game loads, not every frame, because phones can't afford it live. That is why the sun doesn't
+  move.
+- What it costs, measured in the test browser on 2026-12-26 (software drawing, so only a rough guide): about 0.2 s of baking
+  at load, four more shaders (82 instead of 78), and the busiest view of the island draws about 13% slower. Open ground is
+  drawn with a shorter version of the shader (`bare`) because it fills most of the screen. None of this has been measured on
+  a real phone.
+- A change to the look has to be obvious in before and after pictures taken from the same spot. Recolouring alone has been
+  turned down before.
+
 ### Menus
 
 - The pause and end screens both have a Main menu button. It ends the run without asking.
@@ -99,6 +119,11 @@ target; that is aim help, not auto-fire.
   top of it, and it must let taps through.
 - **iPhone height is smaller than it looks.** Sideways in Safari leaves about 330 px, and the notch takes 59 px off each side.
   Use `--t --r --b --l` near screen edges.
+- **The map depends on the order random numbers are drawn.** `WorldBuilder` places everything from one seeded generator, so one
+  extra or missing draw while building scenery moves every island after it. The patina path keeps drawing the numbers it no
+  longer uses for exactly this reason.
+- **Patina shaders are shared by key.** `patinaMaterial` compiles one program per key (`still`, `fade`, `mesh`, `prop`), not per
+  material. A new key is a new program on every phone.
 - **Drawing is batched.** Repeated objects go through `PropBatch` in `src/world.ts`, and shots, sparks and pickups are pooled.
   Create objects once and reuse them, or phones stutter.
 - **GitHub Pages ignores `public/_headers`.** It only does something on hosts such as Netlify or Cloudflare Pages.

@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { riverA, riverB } from './layout';
 import { SURFACE, TIME, surfaceMaterial } from './textures';
+import { Voxels, dressGeometry, glowOn } from './bake';
+import { CARVED, patinaMaterial } from './patina';
 import { GeoBatch, M, PropBatch, box } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -86,18 +88,20 @@ export class Gatekeeper {
     this.audio = audio;
     this.squad = squad;
     const rng = seeded(4141),
-      pale = 0xe9d8c6,
-      warm = 0xc9a78e,
-      gold = 0xf0b45a,
-      worn = { rough: 0.16, jitter: 0.1, ao: 0.28 },
+      pale = CARVED.stone[0],
+      warm = CARVED.warm,
+      gold = 0xffffff, // the patina shader paints gold itself: these parts only carry the mark
+      gilt = { jitter: 0.1, gold: 1 },
+      worn = { rough: 0.16, jitter: 0.1 },
       drum = (t: number, b: number, h: number) => new THREE.CylinderGeometry(t, b, h, 8).rotateX(Math.PI / 2);
     // one vertebra: a carved drum with a gold ridge, side plates and a pale belly
     const bone = new GeoBatch(rng, SURFACE.stone.scale * 2);
+    bone.patina = true;
     bone.add(drum(2.75, 2.35, 4), null, pale, worn);
     bone.add(drum(3.05, 3.05, 0.9), M(0, 0, 1), warm, worn);
-    bone.add(new THREE.ConeGeometry(0.75, 3.6, 4), M(0, 3.5, -0.6, -0.62, 0.78), gold, { jitter: 0.1 });
+    bone.add(new THREE.ConeGeometry(0.75, 3.6, 4), M(0, 3.5, -0.6, -0.62, 0.78), gold, gilt);
     for (const s of [-1, 1]) bone.add(box(0.5, 2.5, 3), M(s * 2.6, 0.6, -0.5, 0, s * -0.16, s * 0.22), warm, worn);
-    bone.add(box(2.6, 0.5, 3.2), M(0, -2.4, 0), 0xfff0dc, worn);
+    bone.add(box(2.6, 0.5, 3.2), M(0, -2.4, 0), CARVED.belly, worn);
     const glyph = new GeoBatch(rng);
     for (const s of [-1, 1]) {
       glyph.add(box(0.16, 0.24, 2.4), M(s * 2.95, 0.7, -0.4, 0, s * -0.16), 0xffffff);
@@ -106,13 +110,14 @@ export class Gatekeeper {
     }
     // the head: a long carved mask with swept horns
     const mask = new GeoBatch(rng, SURFACE.stone.scale * 2);
+    mask.patina = true;
     mask.add(new THREE.OctahedronGeometry(1, 1), M(0, 0.3, 0.4, 0, 0, 0, 3.5, 3, 5.6), pale, worn);
     mask.add(new THREE.OctahedronGeometry(1, 0), M(0, -0.5, 5.6, 0.1, 0, 0, 1.9, 1.5, 4.6), warm, worn);
-    mask.add(box(2.4, 0.8, 5.6), M(0, -2, 3.6, 0.16), 0xfff0dc, worn);
-    mask.add(new THREE.OctahedronGeometry(1, 0), M(0, 2.2, 3, 0.25, 0, 0, 0.9, 0.9, 4), gold, { jitter: 0.1 });
+    mask.add(box(2.4, 0.8, 5.6), M(0, -2, 3.6, 0.16), CARVED.belly, worn);
+    mask.add(new THREE.OctahedronGeometry(1, 0), M(0, 2.2, 3, 0.25, 0, 0, 0.9, 0.9, 4), gold, gilt);
     for (const s of [-1, 1]) {
-      mask.add(new THREE.ConeGeometry(0.85, 9.5, 5), M(s * 2.5, 3.6, -5, -1.18, s * 0.3), gold, { jitter: 0.1 });
-      mask.add(new THREE.ConeGeometry(0.6, 6, 5), M(s * 3.4, 0.6, -4, -1.4, s * 0.55), gold, { jitter: 0.1 });
+      mask.add(new THREE.ConeGeometry(0.85, 9.5, 5), M(s * 2.5, 3.6, -5, -1.18, s * 0.3), gold, gilt);
+      mask.add(new THREE.ConeGeometry(0.6, 6, 5), M(s * 3.4, 0.6, -4, -1.4, s * 0.55), gold, gilt);
       mask.add(box(0.5, 1.2, 3.4), M(s * 2.3, 1.5, 2.6, 0.1, s * -0.35, s * 0.4), warm, worn);
     }
     const eye = new GeoBatch(rng);
@@ -146,13 +151,32 @@ export class Gatekeeper {
     fin.tri(A, C, D, deep);
     fin.add(box(12.6, 0.5, 0.5), M(7, 0.85, -1.7, 0, 0.61, 0.13), gold, { jitter: 0.1 });
     fin.add(box(9, 0.34, 0.34), M(4.6, 0.4, -1.7, 0, 0.94, 0.05), gold, { jitter: 0.1 });
-    const stone = surfaceMaterial('stone', { vertexColors: true, emissive: 0x4a3452, emissiveIntensity: 0.5 }),
+    // the showcase boss: carved stone and gold in the patina shader, with its creases, edges and rune light baked here
+    const stone = patinaMaterial('stone', { emissive: 0x4a3452, emissiveIntensity: 0.16 }, { wear: 1, dirt: 1 }, null, 'prop'),
       glow = () => new THREE.MeshBasicMaterial(),
-      shiny = surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7 });
-    const bones = new PropBatch(scene, bone.build(), stone, SEGS, { shadow: true }),
-      masks = new PropBatch(scene, mask.build(), stone, 1, { shadow: true }),
-      glyphs = new PropBatch(scene, glyph.build(), glow(), SEGS, { tint: true }),
-      eyes = new PropBatch(scene, eye.build(), glow(), 1, { tint: true }),
+      shiny = surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7 }),
+      carve = (g: THREE.BufferGeometry, lamps: THREE.BufferGeometry, reach: number, beside: readonly number[]) => {
+        // neighbours along the spine count too: the gaps between vertebrae are the deepest creases it has
+        const pos = g.attributes.position.array,
+          near = [pos, ...beside.map(z => g.clone().translate(0, 0, z).attributes.position.array)],
+          all = new Float32Array(pos.length * near.length);
+        near.forEach((p, i) => all.set(p, i * pos.length));
+        const v = Voxels.around(all, 0.22);
+        v.addTriangles(all);
+        return dressGeometry(g, {
+          edge: 0.42,
+          shade: v.shadeMesh(pos),
+          gold: g.userData.gold,
+          glow: glowOn(pos, lamps.attributes.position.array, reach),
+        });
+      },
+      glyphG = glyph.build(),
+      eyeG = eye.build(),
+      lit = { shadow: true, data: { aRune: 3 } };
+    const bones = new PropBatch(scene, carve(bone.build(), glyphG, 3.4, [GAP, -GAP]), stone, SEGS, lit),
+      masks = new PropBatch(scene, carve(mask.build(), eyeG, 4.5, [-GAP - 1.1]), stone, 1, lit),
+      glyphs = new PropBatch(scene, glyphG, glow(), SEGS, { tint: true }),
+      eyes = new PropBatch(scene, eyeG, glow(), 1, { tint: true }),
       bands = new PropBatch(scene, band.build(), shiny, 4),
       thorns = new PropBatch(scene, thorn.build(), new THREE.MeshBasicMaterial({ vertexColors: true }), 5, { tint: true }),
       fins = new PropBatch(
@@ -527,6 +551,7 @@ export class Gatekeeper {
       hot = beat + this.heart.hit * 1.6 + charge * 1.8;
     if (free) this.eyes.tint.setRGB(0.7, 2.8, 2.6);
     else this.eyes.tint.setRGB(3 * hot, 0.5 * hot, 1.3 * hot);
+    this.eyes.tint.toArray(this.head.data.aRune); // its eyes light the mask around them
     this.brow.tint.setRGB(3 * hot, 0.34 * hot, 1.25 * hot);
     this.brow.scale.setScalar(0.62 + this.heart.hit * 0.08 + charge * 0.12);
     this.brow.rotation.y = T * 0.9;
@@ -549,6 +574,7 @@ export class Gatekeeper {
         k = 0.8 + 0.35 * Math.sin(T * 3 - i * 0.5);
       if (own) this.runes[i].tint.setRGB(0.5 * k, 2.3 * k, 2.1 * k);
       else this.runes[i].tint.setRGB(2.3 * k, 0.3 * k, 0.95 * k);
+      this.runes[i].tint.toArray(s.data.aRune); // and each rune lights its own vertebra
     }
     for (const f of this.sails) {
       const tail = f.seg === SEGS - 1;

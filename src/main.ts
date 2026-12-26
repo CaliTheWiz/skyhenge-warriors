@@ -888,6 +888,7 @@ export class GameManager {
     for (const c of [...this.scene.children]) disposeObject(c);
     PropBatch.all.clear();
     for (const t of this.world.envTargets) t.dispose();
+    this.world.light.dispose();
     for (const p of this.composer.passes) p.dispose();
     this.composer.dispose();
     this.renderer.renderLists.dispose();
