@@ -378,11 +378,12 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   },
   orrery: {
     name: 'Orrery',
-    relic: 'Star Rings',
+    relic: 'Star Dragon',
     glyph: {
       craft:
         'M24 0L27 9V11A17 11 0 0 1 27 32V36L24 40L21 36V32A17 11 0 0 1 21 11V9ZM21 15A12.5 7.4 0 0 0 21 28ZM27 15V28A12.5 7.4 0 0 0 27 15Z',
-      relic: 'M24 0L27 5A16 16 0 1 1 21 5ZM24 10A10.5 10.5 0 1 0 24.1 10ZM24 15A5.5 5.5 0 1 1 23.9 15Z',
+      relic:
+        'M21.6 4.4L21 6.2L15.1 2.7L17.2 5.7L13.9 7.3L18.5 8.2L21 9L24.2 14.2L17 19.3L23.8 17.8L18.3 23.2L16.7 25.6L16.3 28.4L17.5 30.9L19.4 32.8L25.8 37L24.1 39.5L27 38.4L29.8 39.5L27 35.2L26.4 36L21.1 30.9L19.8 29.2L19.6 28L21.2 26L27.8 20.8L29.7 18.5L30.6 15.6L37.6 17.2L29.6 11.5L28.3 8.8L34.8 7.4L31.5 5.7L33.5 2.7L27.6 6.2L27 4.4L24.3 0.2Z',
     },
     say: 'A hull in a stone ring. Sideways it circles what is ahead; straight flight spins it up',
     tip: ['Orrery: sideways circles what is ahead. Fly straight to spin up', 'Orrery: A and D circle what is ahead. Fly straight to spin up'],

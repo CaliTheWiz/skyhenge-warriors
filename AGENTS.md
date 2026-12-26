@@ -141,6 +141,13 @@ small on purpose:
 - The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Warden in that
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.
+- **The Orrery's skin is the Star Dragon.** It was Star Rings, a core hung inside turning rune rings. On 2026-12-26 the
+  owner asked for a cosmic, celestial dragon instead, and said in the same message that the Horned Beetle feels too stiff.
+  So this one is built to move: a chain of carved plates, each a hinge on the one before, that swims as it flies. The head
+  looks into a turn at once and the turn runs down the body a plate at a time. It keeps the Orrery's orbits as a pearl and a
+  moon circling its chest, and the beam comes from its mouth. The Horned Beetle has not been changed.
+- The Star Dragon is about sixty moving pieces, several times any other hull, so only its body plates throw a shadow
+  (`shade` in `Yard.piece`). Count the pieces before building another hull like it.
 
 ### Effects
 

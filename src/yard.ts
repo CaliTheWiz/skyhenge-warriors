@@ -112,7 +112,12 @@ export class Yard {
     parent.add(g);
     return g;
   }
-  piece(parent: THREE.Object3D, fill: (b: Record<keyof HullMaterials, GeoBatch>) => void) {
+  /** `shade` names the materials that throw a shadow. A hull of many small moving pieces should throw few. */
+  piece(
+    parent: THREE.Object3D,
+    fill: (b: Record<keyof HullMaterials, GeoBatch>) => void,
+    shade: readonly (keyof HullMaterials)[] = ['paint', 'gold', 'gem', 'film'],
+  ) {
     const batch = () => new GeoBatch(seeded(this.seed++), SURFACE.metal.scale),
       b = { paint: batch(), gold: batch(), gem: batch(), film: batch(), glow: batch() };
     fill(b);
@@ -120,7 +125,7 @@ export class Yard {
       const g = b[k].build(true);
       if (!g.attributes.position.count) continue;
       const m = new THREE.Mesh(g, this.mats[k]);
-      m.castShadow = k !== 'glow';
+      m.castShadow = shade.includes(k);
       m.receiveShadow = k === 'paint' || k === 'gold';
       if (k === 'film') m.renderOrder = 1;
       parent.add(m);

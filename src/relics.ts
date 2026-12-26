@@ -3,14 +3,14 @@
      Kestrel    Stone Falcon    a falcon of layered stone feathers
      Scarab     Horned Beetle   its wing cases open when it charges
      Manta      Obsidian Ray    ripples through the air
-     Orrery     Star Rings      a core hung inside turning rune rings
+     Orrery     Star Dragon     a jointed dragon of the night sky that swims, with a pearl and a moon in orbit
      Dragonfly  Glasswing       four aether wings on a jointed body
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
-import { TAU, clamp, lerp } from './config';
+import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, cyl, loft } from './world';
 import { Yard, blade, inside, mottled, panel, sides } from './yard';
-import type { ChassisId, Hull, HullMaterials } from './types';
+import type { ChassisId, Hull, HullMaterials, HullMotion } from './types';
 import type { Chord } from './yard';
 
 /* ---------- Kestrel ---------- */
@@ -370,87 +370,318 @@ function manta(mats: HullMaterials): Hull {
 }
 
 /* ---------- Orrery ---------- */
+const _Z = new THREE.Vector3(0, 0, 1);
+/** A place, with +z turned to point along `x, y, z`: for horns, manes, legs and anything else that points somewhere. */
+const toward = (px: number, py: number, pz: number, x: number, y: number, z: number) =>
+  new THREE.Matrix4()
+    .makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(_Z, new THREE.Vector3(x, y, z).normalize()))
+    .setPosition(px, py, pz);
+type Batches = Record<keyof HullMaterials, GeoBatch>;
+/** A dragon of the night sky, carved in jointed plates so that it can swim. Its chest is the root: the neck runs forward
+    from there and the body back, every plate a hinge on the one before. It carries the Orrery's orbits with it: a pearl
+    and a small moon circle its chest. */
 function orrery(mats: HullMaterials): Hull {
   const y = new Yard(mats),
+    NIGHT = 0x1a2150,
+    DUSK = 0x3a4680,
     MARBLE = 0xefe6da,
-    SLATE = 0x35406e;
-  y.piece(y.group, b => {
-    // the pointer of a great sundial, with the core caged behind it
-    blade(b.gold, 3.9, 0.36, 0.16, 0xffffff, M(0, 0.1, -0.9, 0, Math.PI), 0.02, 0.24);
-    b.gold.add(new THREE.TorusGeometry(0.3, 0.05, 5, 12), M(0, 0.1, -2.3), 0xffffff);
-    b.glow.add(new THREE.OctahedronGeometry(0.13, 0), M(0, 0.12, -4.75, 0, 0, 0, 1, 1, 2.4), 0xffffff);
-    for (const k of sides) {
-      blade(b.paint, 2.5, 0.6, 0.18, MARBLE, M(k * 0.5, 0.08, -0.6, 0, Math.PI - k * 0.13), 0, 0.3);
-      blade(b.paint, 1.7, 0.44, 0.14, MARBLE, M(k * 0.62, -0.18, 0.5, 0.1, k * 0.2), -0.1);
-      b.gold.add(cyl(0.05, 0.05, 1.3, 5), M(k * 0.95, 0.06, 0.62, 0.2, 0, Math.PI / 2 - k * 0.2), 0xffffff);
-      b.gold.add(cyl(0.2, 0.28, 0.5, 8), M(k * 0.92, 0.02, 0.95, Math.PI / 2), 0xffffff);
-      y.vent(k, 0.92, 0.02, 1.2, 0.85);
-    }
-    for (let i = 0; i < 3; i++)
-      b.gold.add(new THREE.TorusGeometry(0.93, 0.055, 5, 24), M(0, 0.1, 0, 0, (i * Math.PI) / 3, 0), 0xffffff);
-    // a crescent moon for a rudder
+    BONE = 0xdccfc0,
+    EMBER = 0xe0835a,
+    // it is some sixty moving pieces, so only its plates throw a shadow
+    BODY_ONLY = ['paint'] as const,
+    NONE = [] as const;
+  /* One plate of the body between z0 (the head end) and z1 (the tail end). The head end tucks under the plate before
+     it and the tail end flares into a lip, the way scales lie. */
+  const plate = (b: Batches, z0: number, z1: number, r0: number, r1: number, n: number, stars: boolean) => {
+    const mid = (z0 + z1) / 2,
+      L = z1 - z0;
+    loft(
+      b.paint,
+      [
+        { z: z0 - 0.12, w: r0 * 0.84, h: r0 * 0.82 },
+        { z: mid, w: (r0 + r1) * 0.5, h: (r0 + r1) * 0.49 },
+        { z: z1 - 0.04, w: r1 * 1.07, h: r1 * 1.04 },
+        { z: z1 + 0.07, w: r1 * 0.84, h: r1 * 0.82 },
+      ],
+      12,
+      (c, i, j) =>
+        c
+          .setHex(j > 6 && j < 11 ? ((n + i) % 2 ? MARBLE : BONE) : i === 2 ? DUSK : j > 0 && j < 5 ? NIGHT : n % 2 ? DUSK : NIGHT)
+          .multiplyScalar(0.94 + hash2(n * 7 + i, j) * 0.12),
+    );
+    // the ridge down its back, on every other plate, long enough to lie over the next
+    if (!stars) return blade(b.gold, 0.7 + r1 * 1.9, 0.12 + r1 * 0.3, 0.05, 0xffffff, toward(0, r0 * 0.72, z0 + L * 0.1, 0, 0.42, 1), 0.16);
+    // stars set into its flanks, a few to a plate, no two plates alike
+    for (const k of sides)
+      for (let q = 0; q < 3; q++) {
+        const h = hash2(n * 3.1 + q, k * 5 + 9),
+          a = 0.15 + hash2(n + q * 2.3, k) * 0.85,
+          z = z0 + L * (0.15 + 0.7 * hash2(q + 1, n * 1.7 + k)),
+          r = lerp(r0, r1, (z - z0) / L) * 1.02,
+          size = 0.02 + h * h * 0.045;
+        b.glow.add(new THREE.OctahedronGeometry(size, 0), M(k * Math.cos(a) * r, Math.sin(a) * r * 0.98, z, 0, 0, k * (a - Math.PI / 2), 1, 0.5, 1.5), 0xffffff);
+      }
+  };
+  /** A leg held back against the body, the way a dragon flies. */
+  const leg = (b: Batches, k: number, r: number, z: number, s: number) => {
+    const hip = new THREE.Vector3(k * r * 0.72, -r * 0.42, z),
+      d1 = new THREE.Vector3(k * 0.55, -0.5, 0.67).normalize(),
+      knee = hip.clone().addScaledVector(d1, 0.62 * s),
+      d2 = new THREE.Vector3(k * 0.12, -0.12, 1).normalize(),
+      foot = knee.clone().addScaledVector(d2, 0.55 * s);
+    blade(b.paint, 0.74 * s, 0.34 * s, 0.17 * s, DUSK, toward(hip.x, hip.y, hip.z, d1.x, d1.y, d1.z), 0, 0.5);
+    blade(b.paint, 0.66 * s, 0.22 * s, 0.11 * s, NIGHT, toward(knee.x, knee.y, knee.z, d2.x, d2.y, d2.z), 0, 0.4);
+    for (let i = -1; i <= 1; i++)
+      blade(b.gold, 0.34 * s, 0.07 * s, 0.05 * s, 0xffffff, toward(foot.x, foot.y, foot.z, k * 0.1 + i * 0.42, -0.5, 0.8), -0.1 * s);
+  };
+
+  /* ---- chest ---- */
+  const chest = y.hinge(0, 0.1, -1.25);
+  y.piece(chest, b => {
+    plate(b, -0.3, 0.3, 0.45, 0.5, 0, true);
+    for (const k of sides) leg(b, k, 0.48, -0.05, 0.9);
+    b.gold.add(new THREE.TorusGeometry(0.47, 0.045, 5, 16), M(0, 0, -0.26), 0xffffff);
+  }, BODY_ONLY);
+
+  /* ---- neck and head ---- */
+  const neck: THREE.Group[] = [];
+  let hold: THREE.Object3D = chest;
+  const NECK = [0.45, 0.4, 0.36, 0.33];
+  for (let i = 0; i < 3; i++) {
+    const j = y.hinge(0, 0, i ? -0.5 : -0.3, hold);
+    y.piece(j, b => plate(b, -0.5, 0, NECK[i + 1], NECK[i], 20 + i, i === 1), BODY_ONLY);
+    neck.push(j);
+    hold = j;
+  }
+  const head = y.hinge(0, 0, -0.5, hold);
+  y.piece(head, b => {
+    loft(
+      b.paint,
+      [
+        { z: -1.52, w: 0.07, h: 0.06, y: -0.02 },
+        { z: -1.38, w: 0.25, h: 0.2, y: 0, p: 2.3, drop: 0.4 },
+        { z: -1.02, w: 0.22, h: 0.19, y: -0.03, p: 2.3, drop: 0.4 },
+        { z: -0.62, w: 0.33, h: 0.28, y: 0.01, p: 2.2, drop: 0.5 },
+        { z: -0.28, w: 0.45, h: 0.39, y: 0.06, p: 2.2, drop: 0.7 },
+        { z: 0.02, w: 0.37, h: 0.34, y: 0.02 },
+        { z: 0.2, w: 0.2, h: 0.2 },
+      ],
+      12,
+      (c, i, j) => c.setHex(j > 6 && j < 11 ? MARBLE : j > 0 && j < 5 ? NIGHT : DUSK).multiplyScalar(0.94 + hash2(i, j + 40) * 0.12),
+    );
+    // a star on its brow
+    b.glow.add(new THREE.OctahedronGeometry(0.1, 0), M(0, 0.44, -0.45, 0, 0, 0, 0.9, 0.45, 1.9), 0xffffff);
+    // the mane: a ruff of gold and night-blue blades swept back over the neck
     for (let i = 0; i < 9; i++) {
-      const a = -1.15 + i * 0.2875,
-        f = 1 - Math.abs(i - 4) / 5;
-      b.paint.add(
-        box(0.14 + f * 0.06, 0.4, 0.16 + f * 0.42),
-        M(0, 0.1 + Math.sin(a) * 1.35, 0.85 + Math.cos(a) * 1.2, -a),
-        i % 2 ? MARBLE : 0xdccfc0,
+      const a = (-0.35 + (i / 8) * 1.7) * Math.PI,
+        up = Math.sin(a) > 0.3 ? 1 : 0.7;
+      blade(
+        i % 2 ? b.paint : b.gold,
+        (i % 2 ? 1.15 : 1.6) * up,
+        0.3,
+        0.08,
+        i % 2 ? DUSK : 0xffffff,
+        toward(Math.cos(a) * 0.28, 0.04 + Math.sin(a) * 0.26, -0.02, Math.cos(a) * 0.62, Math.sin(a) * 0.62 + 0.12, 1),
+        0.16,
       );
     }
-    b.glow.add(new THREE.OctahedronGeometry(0.17, 0), M(0, 0.1, 1.45, 0, 0, 0, 1, 1.6, 1), 0xffffff);
+    for (const k of sides) {
+      // eyes under heavy gold brows
+      b.gem.add(new THREE.IcosahedronGeometry(0.13, 1), M(k * 0.37, 0.22, -0.48, 0, 0, 0, 0.6, 1, 1.4), 0xffffff);
+      b.glow.add(new THREE.OctahedronGeometry(0.06, 0), M(k * 0.44, 0.22, -0.5, 0, 0, 0, 0.6, 1, 1.5), 0xffffff);
+      blade(b.gold, 0.95, 0.2, 0.1, 0xffffff, toward(k * 0.3, 0.38, -0.8, k * 0.28, 0.2, 1), 0.08);
+      b.glow.add(new THREE.OctahedronGeometry(0.035, 0), M(k * 0.13, 0.16, -1.4), 0xffffff);
+      // antlers: a long beam with two tines
+      const root = new THREE.Vector3(k * 0.2, 0.36, -0.12),
+        beam = new THREE.Vector3(k * 0.36, 0.72, 0.6).normalize(),
+        at = (f: number) => root.clone().addScaledVector(beam, 1.65 * f);
+      blade(b.gold, 1.65, 0.15, 0.1, 0xffffff, toward(root.x, root.y, root.z, beam.x, beam.y, beam.z), 0.1, 0.25);
+      const t1 = at(0.36),
+        t2 = at(0.66);
+      blade(b.gold, 0.6, 0.1, 0.07, 0xffffff, toward(t1.x, t1.y, t1.z, k * 0.7, 0.7, -0.15), 0.06, 0.25);
+      blade(b.gold, 0.5, 0.09, 0.06, 0xffffff, toward(t2.x, t2.y, t2.z, k * -0.2, 1, 0.2), 0.05, 0.25);
+      // cheek frills you can see the sky through
+      for (let i = 0; i < 3; i++)
+        blade(b.film, 1.05 - i * 0.2, 0.42, 0.02, 0xffffff, toward(k * 0.36, -0.06 + i * 0.1, -0.2, k * (0.95 - i * 0.2), -0.35 + i * 0.4, 0.8), 0.1, 0.5);
+      // teeth
+      b.paint.add(new THREE.ConeGeometry(0.045, 0.24, 4), M(k * 0.17, -0.17, -1.26, Math.PI), MARBLE);
+      for (let i = 0; i < 3; i++) b.paint.add(new THREE.ConeGeometry(0.03, 0.12, 4), M(k * (0.19 + i * 0.03), -0.15, -1.05 + i * 0.18, Math.PI), MARBLE);
+    }
+  }, ['paint', 'gold']);
+  const jaw = y.hinge(0, -0.12, -0.3, head);
+  y.piece(jaw, b => {
+    loft(
+      b.paint,
+      [
+        { z: -1.14, w: 0.05, h: 0.04, y: -0.04 },
+        { z: -1.02, w: 0.19, h: 0.07, y: -0.04, p: 2.4 },
+        { z: -0.56, w: 0.25, h: 0.09, y: -0.05, p: 2.4 },
+        { z: -0.1, w: 0.31, h: 0.13, y: -0.05 },
+        { z: 0.12, w: 0.15, h: 0.08, y: -0.03 },
+      ],
+      8,
+      (c, i, j) => c.setHex(j > 3 ? MARBLE : DUSK).multiplyScalar(0.94 + hash2(i + 9, j) * 0.12),
+    );
+    // the light it breathes sits on its tongue
+    b.glow.add(box(0.16, 0.03, 0.75), M(0, 0.05, -0.56), 0xffffff);
+    for (const k of sides) b.paint.add(new THREE.ConeGeometry(0.035, 0.18, 4), M(k * 0.15, 0.1, -0.94), MARBLE);
+    // beard
+    for (let i = -1; i <= 1; i++) blade(b.gold, 0.75 - Math.abs(i) * 0.2, 0.12, 0.06, 0xffffff, toward(i * 0.1, -0.13, -0.66, i * 0.3, -0.75, 0.7), -0.12);
+  }, NONE);
+  // two long whiskers of light
+  const whiskers = sides.map(k => {
+    const links: THREE.Group[] = [];
+    let on: THREE.Object3D = head;
+    for (let i = 0; i < 3; i++) {
+      const j = y.hinge(i ? 0 : k * 0.22, i ? 0 : -0.02, i ? 0.74 : -1.3, on),
+        r = 0.05 - i * 0.014;
+      y.piece(j, b => b.glow.add(new THREE.CylinderGeometry(r - 0.014, r, 0.76, 5).rotateX(Math.PI / 2), M(0, 0, 0.37), 0xffffff));
+      links.push(j);
+      on = j;
+    }
+    return { k, links };
   });
-  const heart = y.hinge(0, 0.1, 0);
-  y.piece(heart, b => b.gem.add(new THREE.IcosahedronGeometry(0.74, 1), null, 0xffffff));
-  const spark = y.hinge(0, 0.1, 0);
-  y.piece(spark, b => b.glow.add(new THREE.OctahedronGeometry(0.34, 0), null, 0xffffff));
-  // the outer ring of rune stones, and two gold ones inside it, each carrying a small moon
-  const ring = (R: number, fill: (b: Record<keyof HullMaterials, GeoBatch>) => void) => {
-    const tilt = y.hinge(0, 0.1, 0),
-      spin = y.hinge(0, 0, 0, tilt);
-    y.piece(spin, fill);
-    return { tilt, spin, R };
-  };
-  const outer = ring(2.75, b => {
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU,
-          at = (r: number, sx: number, sy: number, sz: number, to: GeoBatch, hex: number, z = 0) =>
-            to.add(box(sx, sy, sz), M(Math.cos(a) * r, Math.sin(a) * r, z, 0, 0, a), hex, { jitter: 0.05 });
-        if (i % 3 === 0) at(2.75, 0.5, 0.86, 0.54, b.gold, 0xffffff);
-        else at(2.75, 0.34, 1.16, 0.42, b.paint, i % 2 ? MARBLE : 0xdccfc0);
-        for (const z of sides) at(2.75, 0.07, 0.56, 0.04, b.glow, 0xffffff, z * (i % 3 === 0 ? 0.28 : 0.22));
+
+  /* ---- shoulder fins: two ribbons, each in two lengths so that the far half trails ---- */
+  const fins = sides.map(k => {
+    const g = y.hinge(k * 0.38, 0.12, -0.1, chest),
+      d = new THREE.Vector3(k * 0.82, 0.1, 0.56).normalize(),
+      far = y.hinge(d.x * 1.2, d.y * 1.2, d.z * 1.2, g);
+    y.piece(g, b => {
+      blade(b.film, 1.5, 0.62, 0.025, 0xffffff, toward(0, 0, 0, d.x, d.y, d.z), 0.1, 0.6);
+      blade(b.film, 1.15, 0.5, 0.025, 0xd8e4ff, toward(0, -0.05, 0.1, k * 0.5, -0.1, 0.86), 0.2, 0.55);
+      blade(b.gold, 1.25, 0.1, 0.07, 0xffffff, toward(0, 0.02, 0, d.x, d.y, d.z), 0.08, 0.2);
+    }, NONE);
+    y.piece(far, b => {
+      for (let i = 0; i < 3; i++)
+        blade(b.film, 1.7 - i * 0.35, 0.5 - i * 0.06, 0.02, i === 1 ? 0xd8e4ff : 0xffffff, toward(0, 0, 0, k * (0.62 - i * 0.26), 0.06 - i * 0.1, 0.8), 0.3, 0.45);
+    }, NONE);
+    return { k, g, far };
+  });
+
+  /* ---- body and tail ---- */
+  const BODY = 15,
+    girth = (i: number) => 0.5 * Math.pow(1 - i / (BODY + 1.2), 0.85) + 0.035,
+    span = (i: number) => 0.4 - i * 0.005,
+    body: THREE.Group[] = [];
+  hold = chest;
+  for (let i = 0; i < BODY; i++) {
+    const j = y.hinge(0, 0, i ? span(i - 1) : 0.3, hold),
+      L = span(i);
+    y.piece(j, b => {
+      plate(b, 0, L, girth(i), girth(i + 1), i + 1, i % 2 === 0);
+      if (i === 6) {
+        for (const k of sides) {
+          leg(b, k, girth(i), 0.08, 0.72);
+          blade(b.film, 1.1, 0.42, 0.02, 0xffffff, toward(k * girth(i) * 0.8, 0.05, 0.2, k * 0.62, 0.05, 0.78), 0.2, 0.55);
+        }
       }
-      b.gold.add(new THREE.TorusGeometry(2.56, 0.035, 4, 48), null, 0xffffff);
+    }, BODY_ONLY);
+    body.push(j);
+    hold = j;
+  }
+  // the tail ends like a comet
+  const tip = y.hinge(0, 0, span(BODY - 1), hold);
+  y.piece(tip, b => {
+    for (let i = 0; i < 5; i++) {
+      const a = ((i - 2) / 2) * 0.62;
+      blade(b.film, 1.3 - Math.abs(i - 2) * 0.2, 0.4, 0.02, i % 2 ? 0xd8e4ff : 0xffffff, toward(0, 0, 0, Math.sin(a) * 0.9, i % 2 ? 0.16 : -0.1, 1), 0.2, 0.5);
+    }
+    for (const k of sides) blade(b.gold, 0.95, 0.13, 0.06, 0xffffff, toward(0, 0, -0.05, k * 0.5, 0.05, 1), 0.1);
+    b.glow.add(new THREE.OctahedronGeometry(0.11, 0), M(0, 0, 0.12, 0, 0, 0, 1, 1, 2.2), 0xffffff);
+  }, NONE);
+  for (const k of sides) y.vent(k, 0.1, 0, 0.2, 0.6, tip);
+
+  /* ---- what circles it: a pearl with a tail of light, and a moon, each on a path marked out in stars ---- */
+  const orbit = (R: number, beads: number, fill: (b: Batches) => void) => {
+    const tilt = y.hinge(0, 0, 0, chest),
+      spin = y.hinge(0, 0, 0, tilt);
+    y.piece(spin, b => {
+      for (let i = 0; i < beads; i++) {
+        const a = (i / beads) * TAU;
+        if (a > 0.3 && a < TAU - 0.12) b.glow.add(new THREE.OctahedronGeometry(i % 4 ? 0.022 : 0.04, 0), M(Math.cos(a) * R, Math.sin(a) * R, 0), 0xffffff);
+      }
+      fill(b);
+    }, NONE);
+    return { tilt, spin };
+  };
+  const pearl = orbit(2.05, 40, b => {
+      b.gem.add(new THREE.IcosahedronGeometry(0.3, 1), M(2.05, 0, 0), 0xffffff);
+      b.gold.add(new THREE.TorusGeometry(0.4, 0.028, 4, 20), M(2.05, 0, 0, 1.2, 0.3, 0), 0xffffff);
+      for (let i = 0; i < 3; i++)
+        blade(b.film, 1.1 - i * 0.22, 0.34, 0.03, 0xffffff, toward(2.05, -0.1, 0, (i - 1) * 0.3, -1, (i - 1) * 0.2), 0.12, 0.4);
     }),
-    mid = ring(2.12, b => {
-      b.gold.add(new THREE.TorusGeometry(2.12, 0.06, 5, 44), null, 0xffffff);
-      b.paint.add(new THREE.IcosahedronGeometry(0.24, 1), M(2.12, 0, 0), SLATE);
-      b.gem.add(new THREE.IcosahedronGeometry(0.17, 0), M(-2.12, 0, 0), 0xffffff);
-      for (let i = 0; i < 24; i++)
-        b.gold.add(
-          box(0.03, 0.14, 0.03),
-          M(Math.cos((i / 24) * TAU) * 2.0, Math.sin((i / 24) * TAU) * 2.0, 0, 0, 0, (i / 24) * TAU + Math.PI / 2),
-          0xffffff,
-        );
-    }),
-    inner = ring(1.5, b => {
-      b.gold.add(new THREE.TorusGeometry(1.5, 0.05, 5, 36), null, 0xffffff);
-      b.paint.add(new THREE.IcosahedronGeometry(0.17, 1), M(0, 1.5, 0), 0xe0835a);
+    moon = orbit(1.42, 28, b => {
+      b.paint.add(new THREE.IcosahedronGeometry(0.17, 1), M(1.42, 0, 0), MARBLE);
+      b.paint.add(new THREE.IcosahedronGeometry(0.11, 1), M(-1.42 * Math.cos(0.9), 1.42 * Math.sin(0.9), 0), EMBER);
     });
-  let wound = 0;
-  return y.done([0.12, 0.1, -4.3], m => {
+
+  const lagY = new Float32Array(BODY),
+    lagX = new Float32Array(BODY);
+  let swim = 0,
+    wound = 0;
+  const flex = (m: HullMotion) => {
+    swim += m.dt * (m.pace * 2.4 + m.boost * 4.5);
     wound += m.dt * (0.5 + m.pace * 2.2 + m.boost * 5);
-    const T = m.t;
-    outer.tilt.rotation.set(0.24 + m.rise * 0.3 + Math.sin(T * 0.6) * 0.05, m.steer * -0.55 - m.turn * 0.06, 0);
-    outer.spin.rotation.z = wound * 0.55;
-    mid.tilt.rotation.set(1.15 + Math.sin(T * 0.5) * 0.1, wound * 0.32, 0.35);
-    mid.spin.rotation.z = -wound * 1.1;
-    inner.tilt.rotation.set(0.6, -wound * 0.5, 0.9 + Math.sin(T * 0.7) * 0.1);
-    inner.spin.rotation.z = wound * 1.7;
-    heart.rotation.set(T * 0.5, T * 0.8, 0);
-    spark.scale.setScalar(1 + Math.sin(T * 5) * 0.12 + m.boost * 0.6);
-    outer.spin.scale.setScalar(1 + m.boost * 0.12);
-  });
+    const ph = m.t * 1.7 + swim,
+      turn = m.steer * -0.15 - m.turn * 0.05,
+      lift = m.rise * 0.09,
+      follow = Math.min(1, m.dt * 9),
+      reach = 1 - m.boost * 0.45; // it straightens out when it surges
+    // the head leads: it looks into a turn at once, and the neck holds it high
+    neck.forEach((j, i) =>
+      j.rotation.set(
+        [0.2, 0.17, 0.02][i] + lift * 0.9 + Math.sin(ph * 0.5 - i * 0.5) * 0.02,
+        turn * 0.55 + Math.sin(ph - 0.6 + i * 0.5) * 0.045 * reach,
+        turn * -0.3,
+      ),
+    );
+    head.rotation.set(-0.36 + lift * 0.5 + Math.sin(ph * 0.5 + 1) * 0.03, turn * 0.6 - Math.sin(ph + 0.9) * 0.06 * reach, turn * -0.5);
+    jaw.rotation.x = -0.1 - Math.max(0, Math.sin(m.t * 0.9)) * 0.06 - m.boost * 0.42;
+    // the turn runs down the body a plate at a time, on top of the wave it swims with
+    let inY = turn,
+      inX = lift;
+    body.forEach((j, i) => {
+      lagY[i] += (inY - lagY[i]) * follow;
+      lagX[i] += (inX - lagX[i]) * follow;
+      inY = lagY[i];
+      inX = lagX[i];
+      const f = i / (BODY - 1),
+        amp = (0.1 + f * 0.22) * reach;
+      j.rotation.set(
+        (i < 5 ? 0 : i < 10 ? -0.03 : -0.045) + lagX[i] + Math.sin(ph * 0.55 - i * 0.34 + 2) * (0.05 + f * 0.1) * reach,
+        lagY[i] * 1.3 + Math.sin(ph - i * 0.42) * amp,
+        Math.cos(ph - i * 0.42) * 0.05,
+      );
+    });
+    tip.rotation.set(Math.sin(ph * 0.55 - 3) * 0.2, lagY[BODY - 1] * 2 + Math.sin(ph - BODY * 0.42) * 0.3, 0);
+    for (const w of whiskers)
+      w.links.forEach((j, i) =>
+        j.rotation.set(
+          (i ? 0.06 : -0.08) + Math.sin(ph * 0.8 - i * 0.9 + w.k) * 0.1 + lift,
+          w.k * (i ? -0.2 : 0.62) * (1 - m.pace * 0.25 - m.boost * 0.3) + Math.sin(ph * 1.3 - i * 1.1 + w.k * 2) * 0.13 + turn * (i + 1) * 0.6,
+          0,
+        ),
+      );
+    for (const f of fins) {
+      f.far.rotation.set(Math.sin(ph * 0.8 + f.k - 1.1) * 0.16, f.k * Math.sin(ph * 0.8 - 1.3) * 0.22 + turn * 1.2, f.k * Math.sin(ph * 0.8 - 1.1) * 0.3 * reach);
+      f.g.rotation.set(
+        Math.sin(ph * 0.8 + f.k) * 0.08 + m.rise * 0.2,
+        f.k * (-0.32 * m.pace - 0.3 * m.boost) + turn * 0.6,
+        f.k * (0.1 + Math.sin(ph * 0.8) * 0.2 * reach) + turn * -0.8,
+      );
+    }
+    pearl.tilt.rotation.set(0.28 + Math.sin(m.t * 0.6) * 0.06 + m.rise * 0.2, 0.3 + turn * 1.4, 0);
+    pearl.spin.rotation.z = wound * 0.6;
+    moon.tilt.rotation.set(-0.42 + Math.sin(m.t * 0.5) * 0.08, -0.32 + turn, 0);
+    moon.spin.rotation.z = -wound * 1.15;
+    pearl.spin.scale.setScalar(1 + m.boost * 0.1);
+  };
+  // it breathes its beam, so the gun is wherever its mouth comes to rest
+  flex({ t: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, dt: 0 });
+  y.group.updateMatrixWorld(true);
+  const mouth = new THREE.Vector3(0, -0.08, -1.45).applyMatrix4(head.matrixWorld);
+  return y.done([0.05, mouth.y, mouth.z], flex);
 }
 
 /* ---------- Dragonfly ---------- */
