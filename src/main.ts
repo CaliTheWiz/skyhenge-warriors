@@ -11,6 +11,8 @@ import {
   CAMERA,
   CFG,
   CHASSIS_CONFIGS,
+  FACE,
+  FLIGHT,
   INPUT_BUFFER,
   LOOK,
   MAX_DT,
@@ -39,7 +41,7 @@ import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import { SkinLocker } from './skins';
 import { AetherWarden } from './warden';
-import { BombBay } from './ordnance';
+import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
 import type { Foe } from './foes';
 import { STATE, StateMachine, VIEW } from './state';
@@ -197,7 +199,8 @@ export class CameraRig {
     this.ease(s.roll, k.roll * C.rollShare, C.rollW);
     this.ease(s.lag, clamp(k.accel * C.lag, C.lagMin, C.lagMax), C.lagW); // boost lag: thrust stretches the arm, braking squeezes it
     this.ease(s.arm, C.arm + k.boostVis * C.armBoost + k.driftVis * C.armDrift, C.armW);
-    this.ease(s.lead, clamp(k.side * C.sway, -C.swayMax, C.swayMax), C.swayW); // the skiff leads a strafe or climb and the lens catches up
+    const slip = k.st.trait === 'glide' ? FLIGHT.slip : 1; // the Manta's long slides show
+    this.ease(s.lead, clamp(k.side * C.sway * slip, -C.swayMax * slip, C.swayMax * slip), C.swayW); // the skiff leads a strafe or climb and the lens catches up
     this.ease(s.y, clamp(k.rise * C.sway, -C.swayMax * 0.7, C.swayMax * 0.7), C.swayW);
     this.ease(s.dip, smooth(C.dipFrom, C.dipTo, speed) * low * C.dip, C.dipW); // ground rush: fast and low pulls the lens toward the deck
     const F = this.sight(),
@@ -509,6 +512,13 @@ export class GameManager {
   charges = 0;
   bombBuffer = 0;
   greeted = false;
+  /** Ships whose way of flying has been explained this visit, and the seconds until the next explanation shows. */
+  private readonly tipped = new Set<ChassisId>();
+  private tipT = 0;
+  /** What the Orrery is circling. */
+  private hub: Target | null = null;
+  /** Where the view is swinging to after a double tap or T, the seconds it has left to get there, and what it last turned to. */
+  private readonly face: { at: THREE.Vector3 | null; t: number; last: THREE.Vector3 | null } = { at: null, t: 0, last: null };
   private windy = false;
   shotDir: THREE.Vector3;
   ripple: { p: THREE.Vector3; t: number; k: number };
@@ -656,10 +666,31 @@ export class GameManager {
     this.scene.add(this.ray);
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
+    this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onDart = () => {
-      const p = this.skiff.pos;
-      this.audio.roll();
-      this.fx.shock(p.x, p.y, p.z, 6, 0.24, 1, 2.8, 0.6, false);
+      // no shell and no ring. Each of the four fans leaves a pinwheel spinning where it was, and a hard dashed line is
+      // drawn down the hop at once, so the pod flies along it
+      const p = this.skiff.pos,
+        d = _v1.copy(this.skiff.vel).normalize(),
+        a = this.rig.aim,
+        fl = Math.hypot(a.x, a.z) || 1,
+        fx = a.x / fl,
+        fz = a.z / fl;
+      this.audio.hop();
+      for (let i = 0; i < 16; i++) {
+        const k = 1.5 + i * 1.1;
+        this.fx.spark(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k, d.x * 46, d.y * 46, d.z * 46, 0.2 + i * 0.012, 0.3 - i * 0.008, 1.2, 3.4, 0.7, 0, 9);
+      }
+      for (const [sx, sf] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const cx = p.x + -fz * sx * 2.3 + fx * sf * 1.5,
+          cz = p.z + fx * sx * 2.3 + fz * sf * 1.5;
+        for (let i = 0; i < 9; i++) {
+          const t = (i / 9) * TAU,
+            c = Math.cos(t),
+            n = Math.sin(t);
+          this.fx.spark(cx + c * 0.9, p.y, cz + n * 0.9, -n * 15 * sx, 0, c * 15 * sx, 0.42, 0.2, 1.2, 3.4, 0.7, 0, 4.5);
+        }
+      }
     };
     this.beam = new THREE.Mesh(rayG, this.ray.material.clone());
     this.beam.frustumCulled = false;
@@ -675,32 +706,56 @@ export class GameManager {
         st = this.skiff.st,
         [r, g, b] = st.glow;
       if (st.drive !== 'phase') {
+        const v = this.skiff.vel,
+          d = _v1.copy(this.rig.aim);
         this.audio.drive(st.drive);
-        this.fx.shock(p.x, p.y, p.z, st.drive === 'time' ? 44 : 11, st.drive === 'time' ? 0.9 : 0.32, r, g, b, false);
-        if (st.drive === 'afterburner') this.rig.punch(7);
-        else if (st.drive === 'ram') this.rig.shake(0.22);
-        else if (st.drive === 'time') this.wave(p, 0.9);
+        // each boost starts as a different thing, not the same ring in the ship's colour
+        if (st.drive === 'afterburner') {
+          // a cone of fire straight out the back
+          this.rig.punch(7);
+          for (let i = 0; i < 40; i++) {
+            const out = rand(16, 60);
+            this.fx.spark(p.x - d.x * 2, p.y - d.y * 2, p.z - d.z * 2, -d.x * out + rand(-9, 9) + v.x * 0.5, -d.y * out + rand(-9, 9), -d.z * out + rand(-9, 9) + v.z * 0.5, rand(0.2, 0.5), rand(0.12, 0.3), r + 1.5, g + 0.6, b, 0, 2);
+          }
+        } else if (st.drive === 'ram') {
+          // it digs in and throws a bow wave: two walls of dust and grit peeling away behind it, no light at all
+          this.rig.shake(0.3);
+          const fl = Math.hypot(d.x, d.z) || 1,
+            fx = d.x / fl,
+            fz = d.z / fl;
+          for (let i = 0; i < 14; i++)
+            for (const sx of [1, -1]) {
+              const back = 1 + i * 0.9,
+                out = 2 + i * 0.55;
+              this.fx.puff(p.x - fx * back - fz * sx * out, p.y - 1.2, p.z - fz * back + fx * sx * out, -fz * sx * rand(5, 9) - fx * 4 + v.x * 0.4, rand(1, 4), fx * sx * rand(5, 9) - fz * 4 + v.z * 0.4, rand(0.8, 1.4), rand(1.6, 2.4) + i * 0.12, 0.8, 0.66, 0.5);
+              if (i % 2 === 0) this.fx.shard(p.x - fx * back - fz * sx * out, p.y - 1, p.z - fz * back + fx * sx * out, -fz * sx * rand(8, 16) - fx * rand(4, 12), rand(5, 11), fx * sx * rand(8, 16) - fz * rand(4, 12), rand(0.5, 0.9), rand(0.25, 0.5), 0.5, 0.42, 0.32);
+            }
+        } else if (st.drive === 'time') {
+          // time slows inside a great sphere, and the air ripples
+          this.fx.shock(p.x, p.y, p.z, 44, 0.9, r, g, b, false);
+          this.wave(p, 0.9);
+        } else {
+          // wake: four thin jets, one straight back from each fan, and the trail does the rest
+          const fl = Math.hypot(d.x, d.z) || 1,
+            fx = d.x / fl,
+            fz = d.z / fl;
+          for (const [sx, sf] of [[1, 1], [-1, 1], [1, -1], [-1, -1]])
+            for (let i = 0; i < 7; i++) {
+              const sp = 14 + i * 9;
+              this.fx.spark(p.x - fz * sx * 2.3 + fx * sf * 1.5, p.y, p.z + fx * sx * 2.3 + fz * sf * 1.5, -d.x * sp, -d.y * sp - 2, -d.z * sp, 0.18 + i * 0.03, 0.16, r + 1, g + 1, b + 1, 0, 3);
+            }
+        }
         return;
       }
+      // phase: it leaves the world, so the light around it falls in to where it was. No shell
       this.audio.phase();
-      this.fx.shock(p.x, p.y, p.z, 7, 0.3, 1.5, 0.7, 2.6, false);
-      for (let i = 0; i < 18; i++) {
-        const a = rand(TAU);
-        this.fx.spark(
-          p.x + Math.cos(a) * 2,
-          p.y + rand(-1, 1),
-          p.z + Math.sin(a) * 2,
-          -this.skiff.vel.x * 0.2 + Math.cos(a) * 7,
-          rand(-3, 5),
-          -this.skiff.vel.z * 0.2 + Math.sin(a) * 7,
-          rand(0.3, 0.6),
-          0.1,
-          1.8,
-          0.8,
-          3.4,
-          0,
-          2,
-        );
+      for (let i = 0; i < 44; i++) {
+        const a = rand(TAU),
+          u = rand(-1, 1),
+          h = Math.sqrt(1 - u * u),
+          far = rand(5, 9),
+          v = this.skiff.vel;
+        this.fx.spark(p.x + Math.cos(a) * h * far, p.y + u * far, p.z + Math.sin(a) * h * far, -Math.cos(a) * h * far * 4 + v.x, -u * far * 4 + v.y, -Math.sin(a) * h * far * 4 + v.z, 0.24, 0.13, 1.8, 0.8, 3.4, 0, 0);
       }
     };
     this.drones.onCharge = () => {
@@ -776,7 +831,7 @@ export class GameManager {
       this.toggleGhost(on);
     }
     this.keys = new Set();
-    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
+    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false, orbit: null };
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -1090,6 +1145,7 @@ export class GameManager {
       }
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.fsm.inControl) this.pause();
@@ -1139,6 +1195,7 @@ export class GameManager {
       const k = LOOK.sens * this.lookSpeed;
       if (Math.abs(e.movementX) < LOOK.jump && Math.abs(e.movementY) < LOOK.jump)
         this.rig.gaze(e.movementX * k, -e.movementY * k * this.lookUp);
+      if (len(e.movementX, e.movementY) > 12) this.face.at = null; // a firm hand on the mouse takes the view back
     });
     this.listenTo(document, 'mouseleave', () => (this.cursor.x = this.cursor.y = 0));
     this.listenTo(document, 'pointerlockerror', () => this.lockHint());
@@ -1328,8 +1385,63 @@ export class GameManager {
       );
     }
     this.touch.merge(i, dt);
+    this.swing(dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
+    // the Orrery circles what is in its sights. A target that slips a little off the crosshair is still held
+    let hub: Target | null = null;
+    if (this.skiff.st.trait === 'flywheel' && Math.abs(i.steer) > 0.12) {
+      hub = this.lock ?? this.hub;
+      if (hub && hub !== this.lock) {
+        const d = _aim.copy(hub.pos).sub(this.rig.eye).length();
+        if (!hub.alive || hub.pos.distanceTo(this.skiff.pos) > CFG.lockRange * 1.15 || _aim.dot(this.rig.sight()) < d * Math.cos(FLIGHT.orbitKeep))
+          hub = null;
+      }
+    }
+    this.hub = hub;
+    i.orbit = hub ? hub.pos : null;
+  }
+  /** Turns the view to the nearest thing that still needs breaking: a double tap on the right of a phone, or T. Asked again
+      while you are still looking at the one it gave you, it moves on to the next nearest, so asking again works through
+      them all. Returns whether there was anything to face. */
+  faceNext() {
+    if (!this.fsm.inControl || this.photo) return false;
+    const from = this.skiff.pos,
+      list = this.targets
+        .filter(c => c.alive && isGoal(c))
+        .map(c => c.pos)
+        .sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from));
+    if (!list.length) {
+      if (this.warden.active) list.push(this.warden.home);
+      else if (this.keeper.active) list.push(this.keeper.pos); // between places: the boss itself
+    }
+    if (!list.length) return false;
+    const f = this.face,
+      was = f.last ? list.indexOf(f.last) : -1,
+      d = was < 0 ? 0 : _aim.copy(list[was]).sub(this.rig.eye).length(),
+      on = was >= 0 && _aim.dot(this.rig.sight()) > d * Math.cos(FACE.ahead);
+    f.at = f.last = list[on ? (was + 1) % list.length : 0];
+    f.t = FACE.time;
+    this.audio.tick();
+    return true;
+  }
+  /** Carries the view toward the point `faceNext` chose, quickly but not in one jump. */
+  private swing(dt: number) {
+    const f = this.face,
+      rig = this.rig;
+    if (!f.at) return;
+    const dx = f.at.x - rig.eye.x,
+      dy = f.at.y - rig.eye.y,
+      dz = f.at.z - rig.eye.z,
+      ey = wrapAngle(Math.atan2(-dx, -dz) - rig.yaw),
+      ep = clamp(Math.atan2(dy, len(dx, dz)), LOOK.down, LOOK.up) - rig.pitch,
+      share = 1 - Math.exp(-FACE.turn * dt),
+      most = FACE.most * dt;
+    rig.yaw = wrapAngle(rig.yaw + clamp(ey * share, -most, most));
+    rig.pitch += clamp(ep * share, -most, most);
+    f.t -= dt;
+    // a thumb that slides to aim takes the view back
+    if (f.t <= 0 || (Math.abs(ey) < FACE.done && Math.abs(ep) < FACE.done) || len(this.touch.aim.tilt.x, this.touch.aim.tilt.y) > 0.4) f.at = null;
   }
 
   /** Opens one page of the title panel. */
@@ -1655,6 +1767,10 @@ export class GameManager {
       this.wakeKeeper();
     }
     if (fresh) this.audio.whoosh(0.4);
+    // every ship answers the stick its own way, so each one says how the first time it is flown
+    this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
+    this.tipped.add(this.ship);
+    this.hub = this.face.at = this.face.last = null;
     if (!this.greeted) {
       this.greeted = true;
       this.hud.toast(
@@ -1790,7 +1906,7 @@ export class GameManager {
       const s = this.skiff;
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.25);
       s.boost = s.st.cell;
-      this.audio.roar();
+      this.audio.roar(true);
     }
     const say: Partial<Record<WardenPhase, string>> = {
       anchors: 'Four anchors hold it here. Follow the red tethers and cut them',
@@ -2337,9 +2453,16 @@ export class GameManager {
     this.rig.shake(0.3);
     this.rig.punch(4);
     this.wave(p, 0.8);
-    this.fx.shock(p.x, p.y, p.z, R * 1.15, 0.45, 2.8, 1.9, 0.5, false);
-    this.fx.shock(p.x, p.y, p.z, R * 0.75, 0.32, 1.2, 2.6, 2.3, false);
-    this.fx.flash(p.x, p.y, p.z, 14, 0.2, 2.4, 1.8, 0.7);
+    // not a bubble: a wall of stone plates thrown outward in a ring, over two rings that run along the level
+    this.fx.shock(p.x, p.y, p.z, R * 1.15, 0.45, 2.8, 1.9, 0.5);
+    this.fx.shock(p.x, p.y - 1.5, p.z, R * 0.75, 0.32, 2.8, 1.9, 0.5);
+    this.fx.flash(p.x, p.y, p.z, 9, 0.16, 2.4, 1.8, 0.7);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * TAU + rand(-0.08, 0.08),
+        v = rand(30, 44);
+      this.fx.shard(p.x + Math.cos(a) * 3, p.y + rand(-1.4, 1.4), p.z + Math.sin(a) * 3, Math.cos(a) * v, rand(-2, 7), Math.sin(a) * v, rand(0.5, 0.8), rand(0.7, 1.3), 0.5, 0.34, 0.14);
+      this.fx.spark(p.x + Math.cos(a) * 3, p.y, p.z + Math.sin(a) * 3, Math.cos(a) * v * 1.4, rand(-2, 2), Math.sin(a) * v * 1.4, 0.4, 0.14, 2.8, 1.9, 0.5, 0, 1.5);
+    }
     for (const c of this.targets) {
       if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.pos.distanceTo(p) > R) continue;
       this.shotDir.copy(c.pos).sub(p).normalize();
@@ -2347,14 +2470,34 @@ export class GameManager {
       this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, 5);
     }
   }
+  /** The Orrery's Space move. Where the Manta's blink draws a straight line, this lights the path it really flew, and
+      lands on a clock face: flat rings, one inside the next. */
+  rewound(path: Float32Array, n: number) {
+    const { lure, pos } = this.skiff,
+      [r, g, b] = this.skiff.st.glow;
+    this.audio.rewind();
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < 3; k++)
+        this.fx.spark(path[i * 4] + rand(-0.7, 0.7), path[i * 4 + 1] + rand(-0.7, 0.7), path[i * 4 + 2] + rand(-0.7, 0.7), 0, 0, 0, rand(0.5, 0.9), 0.15, 3.6, 2.5, 1, 0, 0);
+    this.fx.shock(pos.x, pos.y, pos.z, 5, 0.45, 3.6, 2.5, 1);
+    this.fx.shock(pos.x, pos.y, pos.z, 9, 0.55, r, g, b);
+    this.fx.shock(pos.x, pos.y, pos.z, 13, 0.65, 3.6, 2.5, 1);
+    this.fx.shock(lure.x, lure.y, lure.z, 6, 0.3, r, g, b);
+    this.fx.flash(pos.x, pos.y, pos.z, 7, 0.2, 3.6, 2.5, 1);
+    this.rig.shake(0.12);
+  }
   blinked() {
     const { lure, pos } = this.skiff,
       [r, g, b] = this.skiff.st.glow;
-    this.audio.phase();
+    this.audio.blink();
     this.rig.punch(7);
+    // a slit in the air at each end, the one it left and the one it came out of, and a straight thread between. No shells
     for (const p of [lure, pos]) {
-      this.fx.shock(p.x, p.y, p.z, 8, 0.32, r, g, b, false);
-      this.fx.flash(p.x, p.y, p.z, 6, 0.16, r, g, b);
+      this.fx.flash(p.x, p.y, p.z, 4, 0.14, r, g, b);
+      for (let i = 0; i < 20; i++) {
+        const up = (i / 19 - 0.5) * 9;
+        this.fx.spark(p.x, p.y + up, p.z, 0, up * 5, 0, rand(0.3, 0.5), 0.26 - Math.abs(up) * 0.035, r + 1, g + 1, b + 1, 0, 6);
+      }
     }
     for (let i = 0; i < 26; i++) {
       const k = i / 26;
@@ -2435,7 +2578,7 @@ export class GameManager {
           this.missT = 0.35;
           this.addFlow(0.5, '+NEAR MISS');
           this.earn(50);
-          this.audio.roll();
+          this.audio.whoosh(0.35); // not the Kestrel's roll: that sound is its Space move's alone
         }
         c.nm = 0;
       }
@@ -2508,7 +2651,8 @@ export class GameManager {
     if (scatter) {
       s.vel.addScaledVector(this.rig.aim, -3);
       this.audio.scatter();
-    } else this.audio.pew(1);
+    } else if (st.gun === 'sting') this.audio.sting();
+    else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -2570,7 +2714,14 @@ export class GameManager {
     if (n < 5) return;
     this.fx.flash(x, y, z, 7, 0.16, 1.3, 3.4, 0.6);
     this.fx.shock(x, y, z, 6, 0.26, 1.2, 3, 0.6, false);
-    this.audio.crack(x, z);
+    for (let i = 0; i < 14; i++) {
+      // the darts themselves, thrown out as splinters
+      const a = rand(TAU),
+        u = rand(-1, 1),
+        h = Math.sqrt(1 - u * u);
+      this.fx.spark(x, y, z, Math.cos(a) * h * 30, u * 30, Math.sin(a) * h * 30, rand(0.2, 0.4), 0.07, 1.7, 3.6, 0.9, 0, 4);
+    }
+    this.audio.stingBurst(x, z);
     this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4);
     for (const q of this.targets)
       if (q !== c && q.alive && q.pos.distanceToSquared(c.pos) < 64)
@@ -2732,12 +2883,27 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
     this.bay.launch(_nose, _aim, Math.max(0, s.fwd), this.lock, s.st.bomb);
-    this.fx.flash(_nose.x, _nose.y, _nose.z, 6, 0.16, 1, 1.9, 4.4);
-    this.fx.shock(_nose.x, _nose.y, _nose.z, 5, 0.25, 0.7, 1.5, 4, false);
-    s.recoil = 4;
-    s.vel.addScaledVector(_aim, -7);
-    this.rig.shake(0.22);
-    this.audio.bombAway();
+    const [r, g, b] = BOMBS[s.st.bomb].spark,
+      kind = s.st.bomb,
+      { x, y, z } = _nose;
+    this.fx.flash(x, y, z, kind === 'siege' ? 8 : 5, 0.16, r, g, b);
+    // each leaves the ship its own way: the siege bomb in a cloud of smoke with a real kick, the vortex pulling light in after
+    // it, the sun through a flat ring, the storm spitting sparks, the swarm in a quick shell
+    if (kind === 'siege')
+      for (let i = 0; i < 10; i++) this.fx.puff(x, y, z, _aim.x * 8 + rand(-7, 7), rand(-2, 6), _aim.z * 8 + rand(-7, 7), rand(0.6, 1.1), rand(1.2, 2.4), 0.3, 0.16, 0.1);
+    else if (kind === 'well')
+      for (let i = 0; i < 16; i++) {
+        const a = rand(TAU);
+        this.fx.spark(x + Math.cos(a) * 5, y + rand(-3, 3), z + Math.sin(a) * 5, -Math.cos(a) * 22 + _aim.x * 30, 0, -Math.sin(a) * 22 + _aim.z * 30, 0.25, 0.1, r, g, b, 0, 0);
+      }
+    else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
+    else if (kind === 'storm')
+      for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
+    else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
+    s.recoil = kind === 'siege' ? 7 : 4;
+    s.vel.addScaledVector(_aim, kind === 'siege' ? -14 : -7);
+    this.rig.shake(kind === 'siege' ? 0.4 : 0.22);
+    this.audio.bombAway(s.st.bomb);
   }
   stepBombs(dt: number) {
     const w = this.world;
@@ -2771,7 +2937,8 @@ export class GameManager {
         b.well = b.kind === 'sun' ? CFG.sunTime : CFG.wellTime;
         b.life = 9;
         b.v.set(0, 0, 0);
-        this.audio.well(x, z, b.well);
+        if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
+        else this.audio.well(x, z, b.well);
       } else if (hit) this.explode(b);
     }
   }
@@ -2795,7 +2962,7 @@ export class GameManager {
     }
     this.fx.flash(b.p.x, b.p.y, b.p.z, 8, 0.18, 0.9, 2.8, 2.5);
     this.fx.shock(b.p.x, b.p.y, b.p.z, 8, 0.3, 0.7, 2.4, 2.2, false);
-    this.audio.whoosh(0.6);
+    this.audio.fan();
     this.bay.douse(b);
   }
   stepMissiles(dt: number) {
@@ -2822,7 +2989,7 @@ export class GameManager {
     this.bay.spend(m);
     this.fx.flash(p.x, p.y, p.z, 6, 0.15, 0.9, 2.6, 2.3);
     this.fx.shock(p.x, p.y, p.z, 5, 0.25, 0.7, 2.3, 2.1, false);
-    this.audio.crack(p.x, p.z);
+    this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();
     for (const c of this.targets)
       if (c.alive && c.pos.distanceTo(p) < Math.sqrt(reachOf(c)) + 3.5)
@@ -2965,8 +3132,8 @@ export class GameManager {
     const R = CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
-    this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R);
-    this.audio.bombBurst(p.x, p.z);
+    this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind);
+    this.audio.bombBurst(p.x, p.z, b.kind);
     this.detonate(p, b.v, R, CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1));
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p);
@@ -3356,6 +3523,7 @@ export class GameManager {
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       if (!this.photo) this.readInput(dt);
+      if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on ? 0 : 1], 4200);
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
@@ -3402,6 +3570,12 @@ export class GameManager {
       this.stepMissiles(h);
       this.stepBarrels(h);
       if (s.dead) break;
+    }
+    if (s.veer) {
+      // the Kestrel banked or the Orrery circled: the view goes round with the ship
+      this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
+      if (playing && !this.photo) this.rig.yaw = this.inp.yaw;
+      s.veer = 0;
     }
     s.ahead = this.acc;
     s.settle(); // draw between ticks by carrying the leftover time forward
@@ -3619,6 +3793,7 @@ export class GameManager {
         up: getSvg('up'),
         down: getSvg('down'),
         marker: getSvg('mark4'),
+        level: getSvg('level'),
         toast: getEl('toast'),
       },
       was: Partial<Record<string, number | boolean>> = {};
@@ -3691,6 +3866,8 @@ export class GameManager {
       fm: (v: number) => (el.meter.style.transform = `scaleX(${v / 40})`),
       wn: (v: boolean) => (el.warn.style.opacity = v ? '1' : '0'),
       lk: (v: boolean) => el.ret.classList.toggle('locked', v),
+      // the level line: how far it sits below or above the crosshair, and its tilt, packed into one number
+      lv: (v: number) => el.level.setAttribute('transform', `translate(0 ${Math.floor(v / 200) - 500}) rotate(${(v % 200) - 100} 32 32)`),
       c: (v: number) => {
         el.ch.setAttribute('stroke-dasharray', `${v / 60} 1`);
         el.ch.style.opacity = v ? '1' : '0';
@@ -3940,6 +4117,11 @@ export class GameManager {
           el.ret.style.transform = el.distW.style.transform = `translate(${W / 2}px,${H / 2}px)`;
         }
         set('lk', !!T);
+        // a faint line beside the crosshair marks level: it sinks as you look up and climbs as you look down, further the
+        // steeper the view, so a glance says which way up you are even with no skyline in sight
+        const most = Math.min(H * 0.11, 60), // short of the messages above the crosshair and the range below it
+          tilt = clamp(Math.round(self.rig.s.roll.x * 57.2958), -90, 90);
+        set('lv', (Math.round((most * Math.asinh(3 * self.rig.pitch)) / Math.asinh(3 * LOOK.up)) + 500) * 200 + tilt + 100);
         set('c', Math.round(Math.max(s.charge, self.lanceK) * 60));
         // pointer arc: rides the reticle's rim and always leans toward the nearest thing that still needs breaking
         let near: THREE.Vector3 | null = null,

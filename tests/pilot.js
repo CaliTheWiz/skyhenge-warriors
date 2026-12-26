@@ -162,6 +162,8 @@
       side = 1,
       flip = 0,
       stuck = 0,
+      loose = 0,
+      away = null,
       t = 0;
     const last = { x: 0, y: 0, z: 0 };
     return dt => {
@@ -214,10 +216,11 @@
       // hardly moved for a while on the road: shake loose and plan again
       stuck = fight ? 0 : stuck + dt;
       if (stuck > 1.5) {
-        if (dist(p, last) < 6) ((plan = 0), (way = null), (flip = 1), (to = { x: p.x + Math.random() * 60 - 30, y: p.y + 14, z: p.z + Math.random() * 60 - 30 }));
+        if (dist(p, last) < 6) ((plan = 0), (way = null), (flip = 1), (loose = 0.7), (away = { x: p.x + Math.random() * 60 - 30, y: p.y + 14, z: p.z + Math.random() * 60 - 30 }));
         Object.assign(last, { x: p.x, y: p.y, z: p.z });
         stuck = 0;
       }
+      if ((loose -= dt) > 0) to = away; // long enough to actually get clear of whatever it was pressed against
 
       // what to look at: the job when in range, an enemy that is aiming, otherwise the road
       let look = fight ? goal.pos : to,
@@ -250,7 +253,7 @@
         sp = Math.sin(g.rig.pitch),
         cp = Math.cos(g.rig.pitch),
         ahead = -S * cp * X + sp * Y - C * cp * Z,
-        left = -(C * X - S * Z),
+        left = st.trait === 'stoop' ? 0 : -(C * X - S * Z), // the Kestrel banks instead of sliding sideways, so its pilot steers by looking
         up = Y - ahead * sp,
         boost = !fight && !shoot && on && L > 24 && (s.boosting ? s.boost > 0.05 : s.boost > 0.45);
 
@@ -269,14 +272,15 @@
       } else {
         const k = g.keys,
           key = (code, down) => (down ? k.add(code) : k.delete(code)),
-          most = 5 * dt; // turns no faster than a quick wrist
+          most = 5 * dt, // turns no faster than a quick wrist
+          n = L > 3 ? 1 / ease : 0; // keys are all or nothing, so they go by the direction alone until it has arrived
         g.rig.gaze(clamp(-ey * 9 * dt, -most, most), clamp(ep * 9 * dt, -most, most));
-        key('KeyW', ahead > 0.3);
-        key('KeyS', ahead < -0.3);
-        key('KeyA', left > 0.35);
-        key('KeyD', left < -0.35);
-        key('KeyE', up > 0.3);
-        key('KeyQ', up < -0.3);
+        key('KeyW', ahead * n > 0.3);
+        key('KeyS', ahead * n < -0.3);
+        key('KeyA', left * n > 0.35);
+        key('KeyD', left * n < -0.35);
+        key('KeyE', up * n > 0.3);
+        key('KeyQ', up * n < -0.3);
         key('ShiftLeft', boost);
         g.mouse = fire;
       }

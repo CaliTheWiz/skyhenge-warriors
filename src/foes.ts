@@ -325,7 +325,7 @@ export class FoePack {
         f.aim.y += rand(-1.5, 1.5);
         f.aim.z += rand(-2.5, 2.5);
         _b.copy(f.pos).addScaledVector(f.face, 2);
-        this.squad.launch(_b, f.aim, f, 7).v.multiplyScalar(0.8);
+        this.squad.launch(_b, f.aim, f, 7, 'needle').v.multiplyScalar(0.8);
         this.audio.dart(f.pos.x, f.pos.z);
         this.fx.flash(_b.x, _b.y, _b.z, 2.6, 0.1, 2.6, 0.9, 0.4);
         if (--f.shots <= 0) {
@@ -423,7 +423,7 @@ export class FoePack {
       if (dist < 15) {
         f.state = 'fire'; // too close: it slams
         f.t = 0;
-        this.audio.lockOn(f.pos.x, f.pos.z);
+        this.audio.slamUp(f.pos.x, f.pos.z);
       } else if (
         dist < 95 &&
         f.face.dot(_c.copy(skiff.mark).sub(f.pos).normalize()) > 0.8 &&
@@ -440,7 +440,7 @@ export class FoePack {
     if (f.state === 'fire') {
       this.fx.shock(f.pos.x, f.pos.y, f.pos.z, 20, 0.45, 3, 0.9, 0.3, false);
       this.fx.shock(f.pos.x, floor + 0.6, f.pos.z, 24, 0.5, 2.6, 0.8, 0.3);
-      this.audio.boom(f.pos.x, f.pos.z);
+      this.audio.slam(f.pos.x, f.pos.z);
       if (dist < 18) game.slam(f);
     } else {
       this.squad.intercept(f.pos, skiff, 0, f.aim);
@@ -450,10 +450,12 @@ export class FoePack {
           .applyAxisAngle(UP, i * 0.13)
           .add(f.pos);
         _c.copy(f.pos).addScaledVector(f.face, 4);
-        this.squad.launch(_c, _b, f, 14);
+        this.squad.launch(_c, _b, f, 14, 'slug');
       }
-      this.audio.plasma(clamp(1.2 - dist / 120, 0.3, 1), this.audio.panOf(f.pos.x, f.pos.z));
-      this.fx.flash(_c.x, _c.y, _c.z, 8, 0.16, 3, 1, 0.3);
+      this.audio.mortar(clamp(1.2 - dist / 120, 0.3, 1), this.audio.panOf(f.pos.x, f.pos.z));
+      this.fx.flash(_c.x, _c.y, _c.z, 9, 0.2, 3.2, 0.3, 0.12);
+      for (let i = 0; i < 5; i++)
+        this.fx.puff(_c.x, _c.y, _c.z, rand(-5, 5), rand(1, 6), rand(-5, 5), rand(0.6, 1.1), rand(1.2, 2.2), 0.3, 0.1, 0.08);
     }
     f.state = 'roam';
     f.t = 0;

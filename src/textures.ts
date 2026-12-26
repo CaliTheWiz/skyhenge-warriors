@@ -711,18 +711,19 @@ export const sightlineMaterial = () =>
       }
     `,
   });
-export const plasmaMaterial = () =>
+/** `wobble` is how much the surface boils: a ball of plasma a lot, anything with edges hardly at all. */
+export const plasmaMaterial = (wobble = 0.16) =>
   new THREE.ShaderMaterial({
-    uniforms: { uTime: TIME },
+    uniforms: { uTime: TIME, uWobble: { value: wobble } },
     vertexShader: `
-      uniform float uTime;
+      uniform float uTime,uWobble;
       varying vec3 vN,vV,vC;
       varying float vP;
       void main(){
         vC=instanceColor;
         vP=sin(position.x*5.+uTime*19.)*sin(position.y*6.-uTime*15.)*sin(position.z*5.+uTime*12.);
-        vec4 m=modelViewMatrix*instanceMatrix*vec4(position*(1.+vP*.16),1.);
-        vN=normalMatrix*mat3(instanceMatrix)*position;
+        vec4 m=modelViewMatrix*instanceMatrix*vec4(position*(1.+vP*uWobble),1.);
+        vN=normalMatrix*mat3(instanceMatrix)*normal;
         vV=-m.xyz;
         gl_Position=projectionMatrix*m;
       }

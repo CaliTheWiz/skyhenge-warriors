@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   CFG,
   CHASSIS_CONFIGS,
+  FLIGHT,
   GATE,
   GLANCE,
   TOUCH,
@@ -66,6 +67,7 @@ import type {
   PlasmaOrb,
   Pod,
   RGB,
+  ShotLook,
   Skin,
   Target,
   WardenCore,
@@ -152,6 +154,11 @@ export class PlayerSkiff {
   boostCd = 0;
   /** The Orrery's flywheel, 0 to 1. */
   spool = 0;
+  /** How far the ship itself has turned the view since it was last collected, in radians: the Kestrel banking, the Orrery
+      circling. Left is positive. */
+  veer = 0;
+  /** The Scarab's engine, 0 cold to 1 wound up. */
+  revs = 0;
   private look = 0;
   /** The last two seconds, ten samples each: x, y, z, hull. Lets the Orrery step back into them. */
   private readonly past = new Float32Array(20 * 4);
@@ -221,6 +228,7 @@ export class PlayerSkiff {
   onBoost: () => void = () => {};
   onBulwark: () => void = () => {};
   onBlink: () => void = () => {};
+  onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
   mesh() {
@@ -451,6 +459,8 @@ export class PlayerSkiff {
     this.phaseT = 0;
     this.boostCd = 0;
     this.spool = 0;
+    this.veer = 0;
+    this.revs = 0;
     this.pastN = 0;
     this.smoke = 0;
     this.flow = 1;
@@ -519,6 +529,7 @@ export class PlayerSkiff {
     this.rollCd = 0.34;
     const C = Math.cos(this.yaw),
       S = Math.sin(this.yaw);
+    // only the Kestrel's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
       // full roll with a sideways hop, shield bubble up
       this.rollT = CFG.rollTime;
@@ -528,14 +539,12 @@ export class PlayerSkiff {
       this.bubble.raise();
       this.audio.roll();
     } else if (st.trick === 'bulwark') {
-      this.bubble.raise();
       this.onBulwark();
     } else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
       this.vel.addScaledVector(this.heading(inp), 74);
       this.rollCd = 0.17;
-      this.bubble.raise();
       this.onDart();
     } else this.blink(inp);
     return true;
@@ -563,8 +572,8 @@ export class PlayerSkiff {
     }
     this.vel.multiplyScalar(0.6);
     this.climb = this.lift = 0;
+    this.onRewind(q, Math.min(n, 20));
     this.pastN = 0; // those two seconds are spent
-    this.onBlink();
   }
   /** Jumps the way you are steering, or straight ahead, stopping short of rock. What stays behind keeps drawing fire. */
   private blink(inp: FlightInput) {
@@ -590,14 +599,17 @@ export class PlayerSkiff {
     this.climb = this.lift = 0;
     this.onBlink();
   }
-  /** One fixed-size physics slice. The view is the frame of reference: W flies where the crosshair points, up and down included. */
+  /** One fixed-size physics slice. The view is the frame of reference: W flies where the crosshair points, up and down included.
+      What the stick asks for is the same on every ship; how the ship answers is its own, and is chosen by `trait`. */
   step(dt: number, inp: FlightInput) {
     const st = this.st,
       v = this.vel,
       p = this.pos,
       w = this.world,
-      S = Math.sin(inp.yaw),
-      C = Math.cos(inp.yaw),
+      jet = st.trait === 'stoop',
+      yaw = inp.yaw + this.veer, // turns the ship made itself count at once, before the camera has collected them
+      S = Math.sin(yaw),
+      C = Math.cos(yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
     v.y -= this.climb + this.lift; // the height keys and the wind act on the world, everything else on the view
@@ -642,7 +654,7 @@ export class PlayerSkiff {
     else this.boost = Math.min(st.cell, this.boost + dt * (inp.boost ? 0 : 0.09)); // an empty cell refills once you let go
     if (this.boosting && !was && this.boostCd <= 0) {
       this.boostCd = 0.9;
-      if (st.drive === 'afterburner') this.shove = 78; // the stoop: straight to full speed
+      if (st.drive === 'afterburner') this.shove = 84; // the stoop: straight to full speed
       this.onBoost();
     }
     if (st.drive === 'phase' && this.boosting) {
@@ -659,19 +671,37 @@ export class PlayerSkiff {
     // the velocity being asked for, in view space, with height keys always meaning straight up
     const push = this.boosting || this.burst > 0;
     let top = this.burst > 0 ? st.boost + 24 * this.burstPow : this.boosting ? st.boost : st.cruise;
-    let wf = inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
-      ws = -inp.steer * st.ways[1],
+    // the Orrery circles at its full speed for as long as the stick is pushed sideways
+    const circling = st.trait === 'flywheel' && Math.abs(inp.steer) > 0.12,
+      braking = jet && inp.throttle < 0;
+    let wf = braking ? 0 : inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
+      ws = jet ? 0 : -inp.steer * (circling ? 1 : st.ways[1]),
       wu = inp.lift * st.ways[2];
-    if (push && Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05) wf = 1; // boost alone means go
-    if (st.trait === 'stoop')
+    if (push && Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05 && !braking) wf = 1; // boost alone means go
+    if (jet) {
       top -= wf * sp * (wf * sp < 0 ? 24 : 6); // falls fast, climbs a little slower
-    else if (st.trait === 'flywheel') {
+      // the Kestrel: a sideways push banks it round instead of sliding it sideways
+      const lean = Math.abs(this.steer);
+      if (lean > FLIGHT.bankDead)
+        this.veer +=
+          Math.sign(this.steer) * ((lean - FLIGHT.bankDead) / (1 - FLIGHT.bankDead)) * FLIGHT.bank * (this.boosting && !this.drift ? FLIGHT.bankBoost : 1) * dt;
+    } else if (st.trait === 'flywheel') {
       // straight flight winds it up; turning, stopping and being hit let it run down
-      const turn = Math.abs(wrapAngle(inp.yaw - this.look)) / dt;
+      const turn = Math.abs(wrapAngle(yaw - this.look)) / dt;
       this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? 0.24 : -0.6) - Math.min(turn, 4) * 0.22), 0, 1);
       top += this.spool * 26;
+      if (circling) {
+        // round whatever is in its sights, or the point ahead when nothing is. The view swings round with the ship, and a
+        // pull toward the middle keeps the circle from opening out
+        const hub = inp.orbit,
+          turn = clamp(s / (hub ? Math.max(len(hub.x - p.x, hub.z - p.z), FLIGHT.orbitNear) : FLIGHT.orbitFree), -FLIGHT.orbitTurn, FLIGHT.orbitTurn),
+          off = hub ? wrapAngle(Math.atan2(p.x - hub.x, p.z - hub.z) - yaw) : 0;
+        this.veer += (turn + clamp(off * FLIGHT.orbitHold, -FLIGHT.orbitHoldMost, FLIGHT.orbitHoldMost)) * dt;
+        f += s * turn * cp * dt;
+        u -= s * turn * sp * dt;
+      }
     }
-    this.look = inp.yaw;
+    this.look = yaw;
     const over = Math.max(1, len(wf, ws, wu));
     wf *= top / over;
     ws *= top / over;
@@ -680,9 +710,40 @@ export class PlayerSkiff {
       s0 = s,
       u0 = u,
       grip = this.drift ? st.driftGrip : st.grip;
-    f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : wf > 0 ? st.thrust : wf < 0 ? st.thrust * 1.2 : st.coast, dt);
-    s = damp(s, ws, grip, dt);
-    u = damp(u, 0, grip, dt);
+    if (st.trait === 'glide') {
+      // the Manta: one pace for every direction, so it keeps the course it had whatever you look at
+      const k =
+        this.burst > 0
+          ? 5
+          : this.drift
+            ? st.driftGrip
+            : this.boosting
+              ? st.surge
+              : !wf && !ws
+                ? st.coast
+                : wf * f + ws * s < 0
+                  ? FLIGHT.airbrake
+                  : st.thrust;
+      f = damp(f, wf, k, dt);
+      s = damp(s, ws, k, dt);
+      u = damp(u, 0, k, dt);
+    } else if (st.trait === 'planted') {
+      // the Scarab: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it skids
+      // to a stop when the stick is let go. Boost has it wound up at once
+      // (easing the stick back a little only eases the speed back, or an unsteady thumb would keep slamming the brakes)
+      const held = Math.abs(wf) + Math.abs(ws) > 0.05 * top;
+      this.revs = clamp(this.revs + dt * (push ? 4 : held ? 1 / FLIGHT.windUp : -1 / FLIGHT.windDown), 0, 1);
+      const lug = lerp(FLIGHT.lug[0], FLIGHT.lug[1], this.revs * this.revs),
+        pace = (want: number, has: number, go: number, stop: number) =>
+          !want || want * has < 0 ? stop : Math.abs(want) > Math.abs(has) ? go * lug : FLIGHT.ease;
+      f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : pace(wf, f, st.thrust, st.coast), dt);
+      s = damp(s, ws, this.drift ? grip : pace(ws, s, FLIGHT.heave, FLIGHT.halt), dt);
+      u = damp(u, 0, grip, dt);
+    } else {
+      f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : braking ? FLIGHT.brake : wf > 0 ? st.thrust : wf < 0 ? st.thrust * 1.2 : st.coast, dt);
+      s = damp(s, ws, grip, dt);
+      u = damp(u, 0, grip, dt);
+    }
     this.climb = damp(this.climb, wu, 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
       sinking = wf * sp + wu < -6; // point down or hold the down key and the wind lets go
@@ -690,7 +751,7 @@ export class PlayerSkiff {
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     this.accel = damp(this.accel, (f - f0) / dt, 8, dt);
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
-    if (wf > 0 && f > 5) {
+    if (wf > 0 && f > 5 && st.trait !== 'glide') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80));
     }
@@ -699,7 +760,7 @@ export class PlayerSkiff {
     v.y = sp * f + cp * u + this.climb + this.lift;
     v.z = -C * cp * f - S * s + C * sp * u;
     // the hull swings round to follow the view
-    this.yawRate = clamp(wrapAngle(inp.yaw - this.yaw) * 13, -9, 9);
+    this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);
     this.yaw += this.yawRate * dt;
     this.nose = damp(this.nose, inp.pitch * 0.85, 12, dt);
     p.x += v.x * dt;
@@ -896,7 +957,12 @@ export class PlayerSkiff {
   /** Visual pose, thrusters, trail. dt = sim time, so hitstop freezes it too. */
   pose(dt: number) {
     const lat = clamp(this.yawRate, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4);
-    this.roll = damp(this.roll, lat * 0.19 + this.steer * 0.26 + (this.drift ? Math.sign(this.steer) * 0.12 : 0), 8, dt);
+    this.roll = damp(
+      this.roll,
+      lat * 0.19 + this.steer * (this.st.trait === 'stoop' ? FLIGHT.roll : 0.26) + (this.drift ? Math.sign(this.steer) * 0.12 : 0),
+      8,
+      dt,
+    );
     this.pitch = damp(this.pitch, clamp(this.accel * 0.0062, -0.24, 0.22) + this.slope * 0.6 + this.nose, 9, dt);
     this.boostVis = damp(this.boostVis, this.boosting ? 1 : this.burst > 0 ? 0.8 + this.burstPow * 0.5 : 0, 9, dt);
     this.driftVis = damp(this.driftVis, this.drift ? 1 : 0, 8, dt);
@@ -1590,6 +1656,37 @@ export class SentinelDrone {
 }
 /** The patrol: owns the drones, the shared orb pool, and who may aim when. */
 const ORBS = 48;
+/** How each enemy's shot is drawn, so you can tell who fired it without seeing them, and without colour: each is a different
+    solid that moves its own way and leaves its own kind of trail. A new enemy that shoots gets a new row here, and a sound of
+    its own in audio.ts. `size` is across, up and along; `wobble` is how much the surface boils.
+      move:  'fly' points along its path, 'roll' spins about its path, 'tumble' turns end over end
+      trail: 'glow' loose sparks, 'line' a hard straight thread, 'smoke' dark puffs, 'fling' sparks thrown off sideways,
+             'drip' sparks that fall away, 'rings' a fading ring left behind every few metres */
+const SHOTS: Record<
+  ShotLook,
+  { geo: () => THREE.BufferGeometry; tint: RGB; size: RGB; wobble: number; move: 'fly' | 'roll' | 'tumble'; spin: number; trail: string; rate: number }
+> = {
+  // sentinel: a boiling ball
+  orb: { geo: () => new THREE.IcosahedronGeometry(1, 2), tint: [3.4, 0.95, 0.25], size: [1.05, 1.05, 1.05], wobble: 0.16, move: 'fly', spin: 0, trail: 'glow', rate: 85 },
+  // flanker: a four-sided spike drawing a straight thread behind it
+  needle: { geo: () => new THREE.OctahedronGeometry(1, 0), tint: [3.3, 0.4, 1.5], size: [0.34, 0.34, 2.6], wobble: 0, move: 'fly', spin: 0, trail: 'line', rate: 120 },
+  // brute: a lump of rock, end over end, smoking
+  slug: { geo: () => new THREE.DodecahedronGeometry(1, 0), tint: [2.3, 0.08, 0.05], size: [1.6, 1.6, 1.6], wobble: 0.03, move: 'tumble', spin: 5, trail: 'smoke', rate: 40 },
+  // Gatekeeper: a crescent, wheeling
+  fang: { geo: () => new THREE.TorusGeometry(1, 0.2, 4, 10, Math.PI * 1.1), tint: [3, 2.7, 2.2], size: [1.5, 1.5, 1.5], wobble: 0, move: 'roll', spin: 11, trail: 'fling', rate: 45 },
+  // Warden's core: a hollow ring, face on, breathing
+  disc: { geo: () => new THREE.TorusGeometry(1, 0.17, 5, 22), tint: [1.7, 0.9, 4.2], size: [1.7, 1.7, 1.7], wobble: 0, move: 'fly', spin: 0, trail: 'rings', rate: 9 },
+  // its anchors: a caltrop, tumbling slowly, shedding glitter
+  shard: { geo: () => new THREE.TetrahedronGeometry(1, 0), tint: [3.5, 2.5, 0.6], size: [1.25, 1.25, 1.25], wobble: 0, move: 'tumble', spin: 2.6, trail: 'drip', rate: 30 },
+};
+const LOOKS = Object.keys(SHOTS) as ShotLook[];
+const _oe = new THREE.Euler(),
+  _oq = new THREE.Quaternion(),
+  _om = new THREE.Matrix4(),
+  _os = new THREE.Vector3();
+const _ox = new THREE.Vector3(),
+  _oy = new THREE.Vector3(),
+  _oz = new THREE.Vector3();
 export class SentinelSquad {
   world: WorldBuilder;
   crystals: CrystalField;
@@ -1599,8 +1696,8 @@ export class SentinelSquad {
   deflects: number;
   list: SentinelDrone[];
   readonly orbs: ObjectPool<PlasmaOrb>;
-  readonly tints: THREE.InstancedBufferAttribute;
-  orbM: THREE.InstancedMesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>;
+  /** One batch for each kind of shot. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
+  orbM: Record<ShotLook, THREE.InstancedMesh>;
   threat!: PlasmaOrb | null;
   charging = 0;
 
@@ -1667,13 +1764,18 @@ export class SentinelSquad {
       tti: 99,
       passed: false,
       puff: 0,
+      look: 'orb',
     }));
-    this.orbM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), plasmaMaterial(), ORBS);
-    this.tints = tintsOf(this.orbM);
-    this.orbM.instanceMatrix.array.fill(0);
-    this.orbM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.orbM.frustumCulled = false;
-    scene.add(this.orbM);
+    this.orbM = {} as Record<ShotLook, THREE.InstancedMesh>;
+    for (const k of LOOKS) {
+      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), plasmaMaterial(SHOTS[k].wobble), ORBS));
+      tintsOf(m);
+      m.instanceMatrix.array.fill(0);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.visible = false;
+      scene.add(m);
+    }
   }
   /** Pick an orbit around the guarded crystal that never clips a ruin. */
   perch([x, z, , roam, under, fly]: CrystalSpot) {
@@ -1739,8 +1841,10 @@ export class SentinelSquad {
     aim: THREE.Vector3,
     src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore,
     dmg = CFG.orbDamage,
+    look: ShotLook = 'orb',
   ) {
     const o = this.orbs.claim();
+    o.look = look;
     o.p.copy(from);
     o.v.copy(aim).sub(from).setLength(CFG.orbSpeed);
     o.life = 3.2;
@@ -1909,55 +2013,99 @@ export class SentinelSquad {
   }
   fizz(o: PlasmaOrb) {
     o.life = 0;
-    this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 3.2, 1, 0.3);
-    this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, 2, 0.7, 0.2, false);
+    const [r, g, b] = SHOTS[o.look].tint;
+    this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, r, g, b);
+    this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, r * 0.6, g * 0.6, b * 0.6, false);
   }
   draw(dt = 0) {
-    const m = this.orbM.instanceMatrix.array,
-      c = this.tints.array;
-    let live = 0;
+    const live: Partial<Record<ShotLook, number>> = {};
+    for (const k of LOOKS) this.orbM[k].instanceMatrix.array.fill(0);
     for (let i = 0; i < this.orbs.size; i++) {
       const o = this.orbs.items[i],
         j = i * 16;
       if (o.life <= 0) {
-        m.fill(0, j, j + 16);
         o.passed = false;
         continue;
       }
-      live++;
-      const s = (o.back ? 0.85 : 1.05) * Math.min(1, o.t * 9);
-      m.fill(0, j, j + 16);
-      m[j] = m[j + 5] = m[j + 10] = s;
-      m[j + 12] = o.p.x;
-      m[j + 13] = o.p.y;
-      m[j + 14] = o.p.z;
-      m[j + 15] = 1;
-      const dim = 1 - ECL.value * 0.42;
-      c[i * 3] = (o.back ? 0.5 : 3.4) * dim;
-      c[i * 3 + 1] = (o.back ? 2.8 : 0.95) * dim;
-      c[i * 3 + 2] = (o.back ? 2.5 : 0.25) * dim;
-      o.puff = o.puff + dt * 85;
+      const L = SHOTS[o.look],
+        mesh = this.orbM[o.look],
+        c = mesh.instanceColor!.array,
+        grow = (o.back ? 0.8 : 1) * Math.min(1, o.t * 9) * (o.look === 'disc' ? 1 + 0.16 * Math.sin(o.t * 14) : 1);
+      live[o.look] = 1;
+      if (L.move === 'tumble') _oq.setFromEuler(_oe.set(o.t * L.spin, o.t * L.spin * 0.77, 0));
+      else {
+        // nose along its path, then a roll about it
+        _oz.copy(o.v).normalize();
+        _ox.set(_oz.z, 0, -_oz.x);
+        if (_ox.lengthSq() < 1e-6) _ox.set(1, 0, 0);
+        _ox.normalize();
+        _oy.crossVectors(_oz, _ox);
+        _oq.setFromRotationMatrix(_om.makeBasis(_ox, _oy, _oz));
+        if (L.spin) _oq.multiply(_q1.setFromAxisAngle(_os.set(0, 0, 1), o.t * L.spin));
+      }
+      _om.compose(o.p, _oq, _os.set(L.size[0] * grow, L.size[1] * grow, L.size[2] * grow)).toArray(mesh.instanceMatrix.array, j);
+      const dim = 1 - ECL.value * 0.42,
+        r = (c[i * 3] = (o.back ? 0.5 : L.tint[0]) * dim), // thrown back, every shot turns the same pale green: it is yours now
+        g = (c[i * 3 + 1] = (o.back ? 2.8 : L.tint[1]) * dim),
+        b = (c[i * 3 + 2] = (o.back ? 2.5 : L.tint[2]) * dim),
+        { x, y, z } = o.p;
+      o.puff = o.puff + dt * L.rate;
       while (o.puff > 1) {
         o.puff--;
-        this.fx.spark(
-          o.p.x + rand(-0.4, 0.4),
-          o.p.y + rand(-0.4, 0.4),
-          o.p.z + rand(-0.4, 0.4),
-          o.v.x * 0.12 + rand(-2, 2),
-          rand(-2, 2),
-          o.v.z * 0.12 + rand(-2, 2),
-          rand(0.2, 0.45),
-          rand(0.1, 0.2),
-          c[i * 3],
-          c[i * 3 + 1],
-          c[i * 3 + 2],
-          0,
-          2,
-        );
+        if (L.trail === 'line') this.fx.spark(x, y, z, 0, 0, 0, 0.3, 0.05, r, g, b, 0, 0);
+        else if (L.trail === 'smoke') {
+          this.fx.puff(x, y, z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.6, 1.1), rand(0.9, 1.7), 0.3, 0.1, 0.08);
+          this.fx.spark(x, y, z, rand(-3, 3), rand(-6, -1), rand(-3, 3), rand(0.3, 0.6), 0.16, r, g, b, 20, 1);
+        } else if (L.trail === 'fling') {
+          // off the two tips as it wheels
+          _os.set(Math.cos(o.t * L.spin), Math.sin(o.t * L.spin), 0).applyQuaternion(_oq.setFromRotationMatrix(_om.makeBasis(_ox, _oy, _oz)));
+          const e = Math.random() < 0.5 ? 1 : -1;
+          this.fx.spark(x + _os.x * e * 1.4, y + _os.y * e * 1.4, z + _os.z * e * 1.4, _os.x * e * 9, _os.y * e * 9, _os.z * e * 9, 0.3, 0.09, r, g, b, 0, 2);
+        } else if (L.trail === 'rings') {
+          // a hoop of motes where it was, hanging a moment
+          for (let n = 0; n < 10; n++) {
+            const a = (n / 10) * TAU;
+            this.fx.spark(
+              x + (_ox.x * Math.cos(a) + _oy.x * Math.sin(a)) * 1.7,
+              y + (_ox.y * Math.cos(a) + _oy.y * Math.sin(a)) * 1.7,
+              z + (_ox.z * Math.cos(a) + _oy.z * Math.sin(a)) * 1.7,
+              0,
+              0,
+              0,
+              0.4,
+              0.06,
+              r,
+              g,
+              b,
+              0,
+              0,
+            );
+          }
+        }
+        else if (L.trail === 'drip') this.fx.spark(x + rand(-0.6, 0.6), y + rand(-0.6, 0.6), z + rand(-0.6, 0.6), 0, 0, 0, rand(0.5, 0.9), 0.07, r, g, b, 26, 0.5);
+        else
+          this.fx.spark(
+            x + rand(-0.4, 0.4),
+            y + rand(-0.4, 0.4),
+            z + rand(-0.4, 0.4),
+            o.v.x * 0.12 + rand(-2, 2),
+            rand(-2, 2),
+            o.v.z * 0.12 + rand(-2, 2),
+            rand(0.2, 0.45),
+            rand(0.1, 0.2),
+            r,
+            g,
+            b,
+            0,
+            2,
+          );
       }
     }
-    this.orbM.visible = live > 0;
-    this.orbM.instanceMatrix.needsUpdate = this.tints.needsUpdate = true;
+    for (const k of LOOKS) {
+      const m = this.orbM[k];
+      m.visible = !!live[k];
+      m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
+    }
   }
 }
 

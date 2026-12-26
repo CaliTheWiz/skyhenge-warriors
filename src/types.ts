@@ -47,8 +47,10 @@ export interface ChassisConfig {
   readonly coast: number;
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
-  /** The one thing about its flight no other ship has. */
+  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, or free in every direction. */
   readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover';
+  /** One line shown as a run starts in it, for thumbs and for keys. */
+  readonly tip: readonly [thumbs: string, keys: string];
   /** Aether colour at cruise. */
   readonly glow: RGB;
   readonly hull: number;
@@ -149,6 +151,8 @@ export interface FlightInput {
   fire: boolean;
   /** Strafing came from a stick, so small values are deliberate. */
   analog: boolean;
+  /** The Orrery: what a sideways push circles, or null to slide sideways like the others. */
+  orbit: THREE.Vector3 | null;
 }
 /** Actions that are remembered for a moment when pressed slightly early. */
 export type InputBufferAction = 'roll' | 'bomb';
@@ -203,6 +207,10 @@ export interface Bolt extends PoolableEntity {
   dmg: number;
   w: number;
   l: number;
+  /** Which cannon fired it; each has a shot of its own shape. */
+  gun: ChassisConfig['gun'];
+  /** A turn about its own path, so no two lie the same way. */
+  roll: number;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
@@ -214,6 +222,8 @@ export interface Bomb extends PoolableEntity {
   well: number;
   readonly core: Prop;
   readonly hoops: readonly Prop[];
+  /** The Scarab's siege bomb is a lump of rock, not a ball of light. */
+  readonly rock: Prop;
 }
 /** A bomb charge waiting to be picked up. */
 export interface Charge {
@@ -271,7 +281,12 @@ export interface PlasmaOrb extends PoolableEntity {
   tti: number;
   passed: boolean;
   puff: number;
+  /** What it looks like, which says who fired it. */
+  look: ShotLook;
 }
+/** Every enemy that shoots has a shot of its own: 'orb' the sentinels, 'needle' the flankers, 'slug' the brutes, 'fang' the
+    Gatekeeper, 'disc' the Warden's core and 'shard' its anchors. */
+export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard';
 
 /* ---------- world ---------- */
 export type IslandKind = 'mid' | 'sky' | 'shelf';

@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#level', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#photoBar', '#lens'],
   ],
   ROUND = ['#reticle', '#stick', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];

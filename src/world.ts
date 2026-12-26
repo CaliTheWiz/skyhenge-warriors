@@ -52,6 +52,7 @@ export const _v1 = new THREE.Vector3(),
   _v2 = new THREE.Vector3(),
   _v3 = new THREE.Vector3();
 export const _q1 = new THREE.Quaternion(),
+  _q2 = new THREE.Quaternion(),
   _m1 = new THREE.Matrix4(),
   _e1 = new THREE.Euler();
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -2111,6 +2112,7 @@ export class VFXPool {
     this.lightHead = 0;
     this.windStreaks(scene);
     this.bolts = new BoltPool(scene);
+    this.bolts.fx = this;
     this.souls = new SoulPool(scene, this);
   }
   /** Speed lines: thin streaks in view space that rush past the lens. One instanced draw, no per-frame CPU work. */
@@ -2522,10 +2524,16 @@ export class VFXPool {
         let vx = d[o + 3],
           vy = d[o + 4],
           vz = d[o + 5];
-        const v = len(vx, vy, vz) || 1;
-        vx /= v;
-        vy /= v;
-        vz /= v;
+        const v = len(vx, vy, vz);
+        if (v < 1e-4) {
+          // standing still it is a round mote. Without this it had no direction to be drawn along, and was not drawn at all
+          vx = vz = 0;
+          vy = 1;
+        } else {
+          vx /= v;
+          vy /= v;
+          vz /= v;
+        }
         const L = s * (1 + v * 0.13);
         let ax = vz,
           az = -vx,
@@ -2763,10 +2771,24 @@ export class Ribbon {
 }
 
 const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
+/** The three cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
+    tumble and shed embers, the Dragonfly flat barbed darts. A new cannon gets a new shape here. */
+const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeometry>> = {
+  pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
+  scatter: () => new THREE.DodecahedronGeometry(0.3, 0),
+  sting: () => {
+    // a flat arrowhead with two barbs swept back from the point
+    const g = new THREE.BufferGeometry(),
+      v = [0, 0, 0.9, 0.42, 0, -0.5, 0, 0, -0.15, 0, 0, 0.9, 0, 0, -0.15, -0.42, 0, -0.5, 0, 0, 0.9, 0, 0.16, -0.3, 0, 0, -0.15, 0, 0, 0.9, 0, 0, -0.15, 0, -0.16, -0.3];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    return g;
+  },
+};
 export class BoltPool {
   readonly pool: ObjectPool<Bolt>;
-  readonly tints: THREE.InstancedBufferAttribute;
-  m: THREE.InstancedMesh<THREE.IcosahedronGeometry, THREE.MeshBasicMaterial>;
+  /** One batch for each shape. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
+  readonly ms: Partial<Record<ChassisConfig['gun'], THREE.InstancedMesh>> = {};
+  fx: VFXPool | null = null;
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<Bolt>(110, () => ({
@@ -2778,15 +2800,22 @@ export class BoltPool {
       dmg: 1,
       w: 1,
       l: 1,
+      gun: 'pulse',
+      roll: 0,
     }));
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    g.scale(0.13, 0.13, 1.7);
-    this.m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), this.pool.size);
-    this.tints = tintsOf(this.m);
-    this.m.instanceMatrix.array.fill(0);
-    this.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.m.frustumCulled = false;
-    scene.add(this.m);
+    for (const k of Object.keys(BOLT_SHAPES) as ChassisConfig['gun'][]) {
+      const m = (this.ms[k] = new THREE.InstancedMesh(
+        BOLT_SHAPES[k]!(),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide }),
+        this.pool.size,
+      ));
+      tintsOf(m);
+      m.instanceMatrix.array.fill(0);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.visible = false;
+      scene.add(m);
+    }
   }
   fire(p: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, st: ChassisConfig, hot: boolean) {
     const i = this.pool.next,
@@ -2799,32 +2828,44 @@ export class BoltPool {
     b.dmg = st.dmg;
     b.w = st.bolt[0];
     b.l = st.bolt[1];
-    const c = this.tints.array,
+    b.gun = this.ms[st.gun] ? st.gun : 'pulse';
+    b.roll = rand(TAU);
+    const c = this.ms[b.gun]!.instanceColor!.array,
       t = hot ? HOT : st.tint;
     c[i * 3] = t[0];
     c[i * 3 + 1] = t[1];
     c[i * 3 + 2] = t[2];
-    this.tints.needsUpdate = true;
+    this.ms[b.gun]!.instanceColor!.needsUpdate = true;
   }
   clear() {
     this.pool.clear();
   }
   /** `ahead` is the unspent part of a physics step, so bolts glide between fixed ticks. */
   draw(ahead = 0) {
-    const a = this.m.instanceMatrix.array;
-    let live = 0;
+    const live: Partial<Record<ChassisConfig['gun'], number>> = {};
+    for (const k in this.ms) this.ms[k as ChassisConfig['gun']]!.instanceMatrix.array.fill(0);
     for (let i = 0; i < this.pool.size; i++) {
       const b = this.pool.items[i];
-      if (b.life <= 0) {
-        a.fill(0, i * 16, i * 16 + 16);
-        continue;
+      if (b.life <= 0) continue;
+      live[b.gun] = 1;
+      _v3.copy(b.p).addScaledVector(b.v, ahead);
+      if (b.gun === 'scatter') {
+        // shot tumbles, and sheds an ember now and then
+        _q1.setFromAxisAngle(_v1.set(Math.cos(b.roll), Math.sin(b.roll), 0), b.life * 40 + b.roll);
+        _v2.setScalar(1);
+        if (this.fx && Math.random() < 0.25) this.fx.spark(_v3.x, _v3.y, _v3.z, rand(-2, 2), rand(-2, 2), rand(-2, 2), rand(0.25, 0.5), 0.07, 3.6, 1.6, 0.4, 16, 1);
+      } else {
+        _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
+        if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
+        else _v2.set(b.w, b.w, b.l);
       }
-      live++;
-      _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
-      _m1.compose(_v3.copy(b.p).addScaledVector(b.v, ahead), _q1, _v2.set(b.w, b.w, b.l)).toArray(a, i * 16);
+      _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.gun]!.instanceMatrix.array, i * 16);
     }
-    this.m.visible = live > 0;
-    this.m.instanceMatrix.needsUpdate = true;
+    for (const k in this.ms) {
+      const m = this.ms[k as ChassisConfig['gun']]!;
+      m.visible = !!live[k as ChassisConfig['gun']];
+      m.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 

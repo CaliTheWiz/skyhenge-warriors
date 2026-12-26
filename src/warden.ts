@@ -435,7 +435,7 @@ export class AetherWarden {
     this.phase = 'arrive';
     this.root.visible = true;
     this.raise(4, CFG.nodeShield);
-    this.audio.roar();
+    this.audio.roar(true);
   }
   /** Brings up its pylons around it. */
   private raise(count: number, shield: number) {
@@ -468,7 +468,7 @@ export class AetherWarden {
     this.shield.drop();
     this.fx.shock(h.x, h.y, h.z, 60, 0.9, 1.1, 0.4, 0.6, false);
     this.audio.shieldBreak();
-    this.audio.roar();
+    this.audio.roar(true);
     return true;
   }
   /** Moves the fight on. */
@@ -716,7 +716,7 @@ export class AetherWarden {
     if (this.core.alive && live && !skiff.dead && this.stagger <= 0 && (this.shotN > 0 || h.distanceTo(skiff.pos) < 190)) {
       this.volley -= dt;
       if (this.volley <= 0.95 && this.shotN === 0 && !this.cue) {
-        this.cue = this.audio.charge(0.2, 0, 0.95);
+        this.cue = this.audio.charge(0.2, 0, 0.95, true);
       }
       if (this.shotN === 0) this.charge = clamp(1 - this.volley / 0.95, 0, 1);
       if (this.charge > 0 && Math.random() < dt * 70) {
@@ -765,9 +765,9 @@ export class AetherWarden {
     this.orbs.intercept(this.muzzle, skiff, 0, a);
     a.x += (-dz / L) * off * 9;
     a.z += (dx / L) * off * 9;
-    this.orbs.launch(this.muzzle, a, this.core);
-    this.audio.plasma(0.85, 0);
-    this.fx.flash(this.muzzle.x, this.muzzle.y, this.muzzle.z, 7, 0.14, 2.6, 1, 0.3);
+    this.orbs.launch(this.muzzle, a, this.core, undefined, 'disc');
+    this.audio.toll();
+    this.fx.flash(this.muzzle.x, this.muzzle.y, this.muzzle.z, 7, 0.14, 1.7, 0.9, 4.2);
   }
   /** An anchor defends itself, one slow shot at a time. */
   private snipe(n: WardenNode, dt: number, skiff: PlayerSkiff) {
@@ -778,9 +778,9 @@ export class AetherWarden {
     if (n.pos.distanceTo(skiff.pos) > 105 || !this.world.sight(n.pos, skiff.pos)) return;
     n.cool = 3.6;
     this.orbs.intercept(n.pos, skiff, 0, this.aimV);
-    this.orbs.launch(n.pos, this.aimV, n, 11).v.multiplyScalar(0.8);
-    this.audio.plasma(0.7, 0);
-    this.fx.flash(n.pos.x, n.pos.y, n.pos.z, 9, 0.16, 2.6, 0.6, 1.4);
+    this.orbs.launch(n.pos, this.aimV, n, 11, 'shard').v.multiplyScalar(0.8);
+    this.audio.splinter(n.pos.x, n.pos.z);
+    this.fx.flash(n.pos.x, n.pos.y, n.pos.z, 9, 0.16, 3.5, 2.5, 0.6);
   }
   /** Circles the whole map, dives through the clouds to the canyon, and climbs back to the altar. */
   private travel(dt: number, skiff: PlayerSkiff, game: GameManager) {

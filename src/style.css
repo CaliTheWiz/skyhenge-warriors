@@ -408,6 +408,11 @@ body.touch #trick {
   opacity: 0;
   transition: opacity 0.2s;
 }
+#reticle #level path {
+  stroke: rgba(255, 250, 238, 0.5);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
 #point {
   opacity: 0;
   transition: opacity 0.2s;
@@ -1818,6 +1823,9 @@ body.ready #fail.on {
     left: 78px;
     top: calc(100% - 174px - var(--b)); /* clear of BOOST */
   }
+  #stick:not(.used)::after {
+    top: 72px; /* under the ring: above it, a short screen puts it on the range beside the crosshair */
+  }
   #btnBoost,
   #btnFire {
     bottom: calc(66px + var(--b));
@@ -2123,7 +2131,7 @@ body.ready #load {
     line-height: 1.2;
   }
   #dist {
-    margin: -19px 0 0 -108px; /* beside the crosshair, because the thumb buttons reach up under it */
+    margin: -19px 0 0 -136px; /* beside the crosshair, because the thumb buttons reach up under it, and clear of the level line */
     text-align: right;
   }
 }
