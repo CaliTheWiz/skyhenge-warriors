@@ -9,9 +9,17 @@ import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Bomb, Charge, ChassisConfig, Missile, Shell, Target } from './types';
 
 const _to = new THREE.Vector3();
+type BombKind = ChassisConfig['bomb'];
+/** Every ship's bomb has colours of its own, from the moment it leaves to the burst. A new bomb gets a new row, a burst of
+    its own in `burst` below, and sounds of its own in audio.ts. */
+export const BOMBS: Record<BombKind, { core: THREE.Color; hoop: THREE.Color; spark: readonly [number, number, number]; light: number }> = {
+  swarm: { core: new THREE.Color(0.5, 3.3, 3), hoop: new THREE.Color(0.2, 1.8, 1.7), spark: [0.6, 3, 2.8], light: 0x6fffe6 }, // Kestrel: teal
+  siege: { core: new THREE.Color(3.8, 1.1, 0.25), hoop: new THREE.Color(2.4, 0.5, 0.1), spark: [3.6, 1.1, 0.3], light: 0xff7a3a }, // Scarab: ember
+  well: { core: new THREE.Color(2.2, 0.8, 4.2), hoop: new THREE.Color(1, 0.3, 2.6), spark: [1.8, 0.8, 4.2], light: 0xa070ff }, // Manta: violet
+  sun: { core: new THREE.Color(4.4, 3.6, 1.5), hoop: new THREE.Color(4.2, 2.3, 0.6), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
+  storm: { core: new THREE.Color(1.3, 3.6, 0.7), hoop: new THREE.Color(0.6, 2.4, 0.3), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
+};
 const CORE = new THREE.Color(0.42, 0.95, 3.6),
-  SUN = new THREE.Color(4.2, 2.3, 0.6),
-  STORM = new THREE.Color(1.3, 3.6, 0.7),
   HOOP = new THREE.Color(0.16, 0.5, 2.5),
   SEEK = new THREE.Color(1.2, 3.4, 3),
   ETHER = new THREE.Color(1.5, 3, 0.35);
@@ -160,8 +168,8 @@ export class BombBay {
     b.p.copy(from);
     b.v.copy(dir).multiplyScalar(CFG.bombSpeed * (kind === 'siege' ? 0.74 : kind === 'sun' ? 0.66 : 1) + extra);
     b.kind = kind;
-    b.core.tint.copy(kind === 'sun' ? SUN : kind === 'storm' ? STORM : CORE);
-    for (const h of b.hoops) h.tint.copy(kind === 'sun' ? SUN : kind === 'storm' ? STORM : HOOP);
+    b.core.tint.copy(BOMBS[kind].core);
+    for (const h of b.hoops) h.tint.copy(BOMBS[kind].hoop);
     b.well = 0;
     b.t = target;
     b.life = CFG.bombLife;
@@ -212,9 +220,9 @@ export class BombBay {
           b.v.z * 0.12 + rand(-6, 6),
           rand(0.25, 0.6),
           rand(0.1, 0.24),
-          0.9,
-          1.9,
-          4.6,
+          BOMBS[b.kind].spark[0],
+          BOMBS[b.kind].spark[1],
+          BOMBS[b.kind].spark[2],
           0,
           1.5,
         );
@@ -319,39 +327,83 @@ export class BombBay {
     for (let i = 0; i < 8; i++)
       fx.puff(p.x, p.y, p.z, rand(-13, 13), rand(0, 12), rand(-13, 13), rand(0.6, 1.2), rand(1, 2.2), 0.5, 0.52, 0.3);
   }
-  /** The detonation: two expanding shells, a hot flash, and sparks thrown the full width of the blast. */
-  burst(p: THREE.Vector3, floor: number, R: number = CFG.bombBlast) {
+  /** The detonation. Each ship's bomb goes off its own way, in its own colours:
+      the Scarab's siege bomb is the plain big blast, with rubble and dust; the Manta's vortex falls inward; the Orrery's sun
+      goes out in rays; the Dragonfly's storm crackles; the Kestrel's swarm, if it hits before it opens, is a small pop. */
+  burst(p: THREE.Vector3, floor: number, R: number = CFG.bombBlast, kind: BombKind = 'siege') {
     const fx = this.fx,
-      big = R / CFG.bombBlast;
-    fx.flash(p.x, p.y, p.z, 24 * big, 0.24, 1.6, 2.4, 4.4);
-    fx.flash(p.x, p.y, p.z, 13 * big, 0.34, 3.4, 3.6, 4.2);
-    fx.shock(p.x, p.y, p.z, R * 1.5, 0.5, 0.8, 1.6, 4.4, false);
-    fx.shock(p.x, p.y, p.z, R * 0.9, 0.34, 2.6, 2.9, 4, false);
-    if (p.y - floor < R) fx.shock(p.x, Math.max(floor + 0.6, p.y - 1), p.z, R * 1.8, 0.65, 0.6, 1.3, 3.6);
-    fx.light(p.x, p.y + 1, p.z, 0x6fa4ff, 620, 0.6);
+      big = R / CFG.bombBlast,
+      [r, g, b] = BOMBS[kind].spark,
+      ball = (out: THREE.Vector3) => {
+        const a = rand(TAU),
+          y = rand(-1, 1),
+          h = Math.sqrt(1 - y * y);
+        return out.set(Math.cos(a) * h, y, Math.sin(a) * h);
+      };
+    fx.light(p.x, p.y + 1, p.z, BOMBS[kind].light, kind === 'swarm' ? 300 : 620, kind === 'sun' ? 0.9 : 0.6);
+    if (kind === 'well') {
+      // an implosion: a ring closing, sparks falling in from the edge, and a dark violet wink where it was
+      fx.flash(p.x, p.y, p.z, 9 * big, 0.3, r, g, b);
+      fx.flash(p.x, p.y, p.z, 20 * big, 0.14, r * 0.4, g * 0.4, b * 0.4);
+      fx.shock(p.x, p.y, p.z, R * 0.7, 0.3, r, g, b, false);
+      for (let i = 0; i < 110; i++) {
+        const d = ball(_to),
+          far = rand(0.5, 1.1) * R;
+        fx.spark(p.x + d.x * far, p.y + d.y * far, p.z + d.z * far, -d.x * far * 3.2, -d.y * far * 3.2, -d.z * far * 3.2, 0.3, rand(0.1, 0.22), r, g, b, 0, 0);
+      }
+      return;
+    }
+    if (kind === 'sun') {
+      // goes out in rays: a long white flash and a dozen straight spokes
+      fx.flash(p.x, p.y, p.z, 26 * big, 0.5, r, g, b);
+      fx.flash(p.x, p.y, p.z, 12 * big, 0.7, 4.4, 4, 3);
+      fx.shock(p.x, p.y, p.z, R * 1.2, 0.6, r, g * 0.7, b * 0.4, false);
+      for (let n = 0; n < 12; n++) {
+        const d = ball(_to);
+        for (let i = 1; i <= 10; i++)
+          fx.spark(p.x, p.y, p.z, d.x * i * 8 * big, d.y * i * 8 * big, d.z * i * 8 * big, 0.7, 0.24 - i * 0.012, r, g, b * (1 + i * 0.1), 0, 0.6);
+      }
+      return;
+    }
+    if (kind === 'storm') {
+      // crackles: a scatter of small flashes through the blast and short sparks that die where they start
+      fx.flash(p.x, p.y, p.z, 16 * big, 0.16, r, g, b);
+      fx.shock(p.x, p.y, p.z, R * 1.3, 0.3, r * 0.7, g * 0.7, b * 0.7, false);
+      for (let i = 0; i < 9; i++) {
+        const d = ball(_to),
+          far = rand(0.2, 0.9) * R;
+        fx.flash(p.x + d.x * far, p.y + d.y * far, p.z + d.z * far, rand(3, 7), rand(0.08, 0.3), r, g, b);
+      }
+      for (let i = 0; i < 90; i++) {
+        const d = ball(_to),
+          v = rand(30, 110) * big;
+        fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.12, 0.3), rand(0.06, 0.14), r, g, b, 0, 7);
+      }
+      return;
+    }
+    if (kind === 'swarm') {
+      fx.flash(p.x, p.y, p.z, 12 * big, 0.2, r, g, b);
+      fx.shock(p.x, p.y, p.z, R * 0.8, 0.3, r, g, b, false);
+      for (let i = 0; i < 50; i++) {
+        const d = ball(_to),
+          v = rand(14, 50) * big;
+        fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.3, 0.6), rand(0.08, 0.18), r, g, b, 6, 2.6);
+      }
+      return;
+    }
+    // siege: two expanding shells, a hot flash, sparks thrown the full width of the blast, rubble and dust
+    fx.flash(p.x, p.y, p.z, 24 * big, 0.24, r, g, b);
+    fx.flash(p.x, p.y, p.z, 13 * big, 0.34, 4.2, 3.2, 2);
+    fx.shock(p.x, p.y, p.z, R * 1.5, 0.5, r * 0.7, g * 0.7, b * 0.7, false);
+    fx.shock(p.x, p.y, p.z, R * 0.9, 0.34, r, g * 1.6, b * 2, false);
+    if (p.y - floor < R) fx.shock(p.x, Math.max(floor + 0.6, p.y - 1), p.z, R * 1.8, 0.65, r * 0.6, g * 0.6, b * 0.6);
     for (let i = 0; i < 120; i++) {
-      const a = rand(TAU),
-        y = rand(-1, 1),
-        h = Math.sqrt(1 - y * y),
+      const d = ball(_to),
         v = rand(18, 74) * big,
         hot = clamp(rand(-0.4, 1), 0, 1);
-      fx.spark(
-        p.x,
-        p.y,
-        p.z,
-        Math.cos(a) * h * v,
-        y * v,
-        Math.sin(a) * h * v,
-        rand(0.3, 0.9),
-        rand(0.1, 0.28),
-        1 + hot * 2.4,
-        2 + hot * 1.4,
-        4.6,
-        8,
-        2.6,
-      );
+      fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.3, 0.9), rand(0.1, 0.28), r + hot * 0.6, g + hot * 1.6, b + hot * 1.2, i % 3 ? 8 : 30, 2.6);
     }
-    for (let i = 0; i < 14; i++)
-      fx.puff(p.x, p.y, p.z, rand(-20, 20), rand(-8, 14), rand(-20, 20), rand(0.6, 1.3), rand(1.2, 2.8), 0.34, 0.38, 0.62);
+    for (let i = 0; i < 22; i++)
+      fx.puff(p.x, p.y, p.z, rand(-20, 20), rand(-8, 14), rand(-20, 20), rand(0.6, 1.5), rand(1.2, 3), 0.42, 0.3, 0.24);
   }
 }

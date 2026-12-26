@@ -67,6 +67,7 @@ import type {
   PlasmaOrb,
   Pod,
   RGB,
+  ShotLook,
   Skin,
   Target,
   WardenCore,
@@ -227,6 +228,7 @@ export class PlayerSkiff {
   onBoost: () => void = () => {};
   onBulwark: () => void = () => {};
   onBlink: () => void = () => {};
+  onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
   mesh() {
@@ -527,6 +529,11 @@ export class PlayerSkiff {
     this.rollCd = 0.34;
     const C = Math.cos(this.yaw),
       S = Math.sin(this.yaw);
+    // the bubble is a different thing on each ship that has one: the Kestrel's is a teal shell, the Scarab's a wide amber
+    // dome, the Dragonfly's a tight green one
+    if (st.trick === 'roll') this.bubble.tune([0.22, 1.05, 0.95], 4.3, 3);
+    else if (st.trick === 'bulwark') this.bubble.tune([1.3, 0.75, 0.16], 7, 5.4);
+    else if (st.trick === 'dart') this.bubble.tune([0.4, 1.2, 0.25], 3.3, 2.5);
     if (st.trick === 'roll') {
       // full roll with a sideways hop, shield bubble up
       this.rollT = CFG.rollTime;
@@ -571,8 +578,8 @@ export class PlayerSkiff {
     }
     this.vel.multiplyScalar(0.6);
     this.climb = this.lift = 0;
+    this.onRewind(q, Math.min(n, 20));
     this.pastN = 0; // those two seconds are spent
-    this.onBlink();
   }
   /** Jumps the way you are steering, or straight ahead, stopping short of rock. What stays behind keeps drawing fire. */
   private blink(inp: FlightInput) {
@@ -1129,6 +1136,11 @@ export class EnergyShield {
     h[2] = _v1.z;
     h[3] = TIME.value;
   }
+  /** A new colour and size, for a shield that is not the same thing every time it comes up. */
+  tune(color: RGB, sx: number, sy = sx) {
+    this.mesh.data.aTint.set(color);
+    this.size.set(sx, sy, sx);
+  }
   raise() {
     this.up = true;
     this.pop = 0;
@@ -1655,6 +1667,20 @@ export class SentinelDrone {
 }
 /** The patrol: owns the drones, the shared orb pool, and who may aim when. */
 const ORBS = 48;
+/** How each enemy's shot is drawn, so you can tell who fired it without seeing them. `size` is across, up and along the way
+    it flies (a shard stands upright instead); `trail` is sparks a second; `smoke` leaves dark puffs behind. No two share a
+    shape or a colour: a new enemy that shoots gets a new row here, and a sound of its own in audio.ts. */
+const SHOTS: Record<ShotLook, { tint: RGB; size: RGB; trail: number; grain: number; smoke?: boolean; spin?: number }> = {
+  orb: { tint: [3.4, 0.95, 0.25], size: [1.05, 1.05, 1.05], trail: 85, grain: 0.15 }, // sentinel: an orange ball
+  needle: { tint: [3.3, 0.4, 1.5], size: [0.3, 0.3, 2.3], trail: 34, grain: 0.07 }, // flanker: a thin pink dart
+  slug: { tint: [2.3, 0.08, 0.05], size: [1.7, 1.7, 1.7], trail: 50, grain: 0.3, smoke: true }, // brute: a big red ball that smokes
+  fang: { tint: [3, 2.7, 2.2], size: [1.7, 0.26, 1], trail: 40, grain: 0.1, spin: 9 }, // Gatekeeper: a pale spinning blade
+  disc: { tint: [1.7, 0.9, 4.2], size: [1.5, 1.5, 0.3], trail: 60, grain: 0.12 }, // Warden's core: a violet disc, face on
+  shard: { tint: [3.5, 2.5, 0.6], size: [0.42, 1.7, 0.42], trail: 30, grain: 0.1, spin: 5 }, // its anchors: a gold splinter, upright
+};
+const _ox = new THREE.Vector3(),
+  _oy = new THREE.Vector3(),
+  _oz = new THREE.Vector3();
 export class SentinelSquad {
   world: WorldBuilder;
   crystals: CrystalField;
@@ -1732,6 +1758,7 @@ export class SentinelSquad {
       tti: 99,
       passed: false,
       puff: 0,
+      look: 'orb',
     }));
     this.orbM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), plasmaMaterial(), ORBS);
     this.tints = tintsOf(this.orbM);
@@ -1804,8 +1831,10 @@ export class SentinelSquad {
     aim: THREE.Vector3,
     src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore,
     dmg = CFG.orbDamage,
+    look: ShotLook = 'orb',
   ) {
     const o = this.orbs.claim();
+    o.look = look;
     o.p.copy(from);
     o.v.copy(aim).sub(from).setLength(CFG.orbSpeed);
     o.life = 3.2;
@@ -1974,8 +2003,9 @@ export class SentinelSquad {
   }
   fizz(o: PlasmaOrb) {
     o.life = 0;
-    this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 3.2, 1, 0.3);
-    this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, 2, 0.7, 0.2, false);
+    const [r, g, b] = SHOTS[o.look].tint;
+    this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, r, g, b);
+    this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, r * 0.6, g * 0.6, b * 0.6, false);
   }
   draw(dt = 0) {
     const m = this.orbM.instanceMatrix.array,
@@ -1990,18 +2020,41 @@ export class SentinelSquad {
         continue;
       }
       live++;
-      const s = (o.back ? 0.85 : 1.05) * Math.min(1, o.t * 9);
-      m.fill(0, j, j + 16);
-      m[j] = m[j + 5] = m[j + 10] = s;
+      const L = SHOTS[o.look],
+        s = (o.back ? 0.8 : 1) * Math.min(1, o.t * 9),
+        turn = L.spin ? o.t * L.spin : 0;
+      // its own frame: along the way it flies, except a shard, which stands upright and turns
+      if (o.look === 'shard') _oz.set(Math.sin(turn), 0, Math.cos(turn));
+      else _oz.copy(o.v).normalize();
+      _ox.set(_oz.z, 0, -_oz.x);
+      if (_ox.lengthSq() < 1e-6) _ox.set(1, 0, 0);
+      _ox.normalize();
+      _oy.crossVectors(_oz, _ox);
+      if (L.spin && o.look !== 'shard') {
+        _ox.applyAxisAngle(_oz, turn);
+        _oy.crossVectors(_oz, _ox);
+      }
+      m[j] = _ox.x * L.size[0] * s;
+      m[j + 1] = _ox.y * L.size[0] * s;
+      m[j + 2] = _ox.z * L.size[0] * s;
+      m[j + 3] = 0;
+      m[j + 4] = _oy.x * L.size[1] * s;
+      m[j + 5] = _oy.y * L.size[1] * s;
+      m[j + 6] = _oy.z * L.size[1] * s;
+      m[j + 7] = 0;
+      m[j + 8] = _oz.x * L.size[2] * s;
+      m[j + 9] = _oz.y * L.size[2] * s;
+      m[j + 10] = _oz.z * L.size[2] * s;
+      m[j + 11] = 0;
       m[j + 12] = o.p.x;
       m[j + 13] = o.p.y;
       m[j + 14] = o.p.z;
       m[j + 15] = 1;
       const dim = 1 - ECL.value * 0.42;
-      c[i * 3] = (o.back ? 0.5 : 3.4) * dim;
-      c[i * 3 + 1] = (o.back ? 2.8 : 0.95) * dim;
-      c[i * 3 + 2] = (o.back ? 2.5 : 0.25) * dim;
-      o.puff = o.puff + dt * 85;
+      c[i * 3] = (o.back ? 0.5 : L.tint[0]) * dim; // thrown back, every shot turns the same pale green: it is yours now
+      c[i * 3 + 1] = (o.back ? 2.8 : L.tint[1]) * dim;
+      c[i * 3 + 2] = (o.back ? 2.5 : L.tint[2]) * dim;
+      o.puff = o.puff + dt * L.trail;
       while (o.puff > 1) {
         o.puff--;
         this.fx.spark(
@@ -2012,13 +2065,15 @@ export class SentinelSquad {
           rand(-2, 2),
           o.v.z * 0.12 + rand(-2, 2),
           rand(0.2, 0.45),
-          rand(0.1, 0.2),
+          rand(L.grain * 0.7, L.grain * 1.3),
           c[i * 3],
           c[i * 3 + 1],
           c[i * 3 + 2],
           0,
           2,
         );
+        if (L.smoke && !o.back && Math.random() < 0.3)
+          this.fx.puff(o.p.x, o.p.y, o.p.z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.5, 0.9), rand(0.8, 1.5), 0.3, 0.1, 0.08);
       }
     }
     this.orbM.visible = live > 0;

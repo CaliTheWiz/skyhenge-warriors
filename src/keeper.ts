@@ -598,10 +598,10 @@ export class Gatekeeper {
       _b.copy(_a)
         .applyAxisAngle(UP, (i - (n - 1) / 2) * 0.2)
         .add(from);
-      this.squad.launch(from, _b, this.heart, 7).v.multiplyScalar(0.72);
+      this.squad.launch(from, _b, this.heart, 7, 'fang').v.multiplyScalar(0.72);
     }
-    this.audio.plasma(1, 0);
-    this.fx.flash(from.x, from.y, from.z, 12, 0.2, 3, 0.7, 1.6);
+    this.audio.spit();
+    this.fx.flash(from.x, from.y, from.z, 12, 0.2, 3, 2.7, 2.2);
   }
   /** Free, and on your side: during the last stand it breathes aether into the Warden's core. */
   private help(dt: number, game: GameManager, live: boolean) {

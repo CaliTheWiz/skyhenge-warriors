@@ -41,7 +41,7 @@ import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import { SkinLocker } from './skins';
 import { AetherWarden } from './warden';
-import { BombBay } from './ordnance';
+import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
 import type { Foe } from './foes';
 import { STATE, StateMachine, VIEW } from './state';
@@ -666,10 +666,15 @@ export class GameManager {
     this.scene.add(this.ray);
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
+    this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onDart = () => {
-      const p = this.skiff.pos;
-      this.audio.roll();
+      // one wing beat: a small ring and a puff of green off each side
+      const p = this.skiff.pos,
+        v = this.skiff.vel;
+      this.audio.hop();
       this.fx.shock(p.x, p.y, p.z, 6, 0.24, 1, 2.8, 0.6, false);
+      for (let i = 0; i < 12; i++)
+        this.fx.spark(p.x, p.y, p.z, -v.x * 0.3 + rand(-9, 9), -v.y * 0.3 + rand(-9, 9), -v.z * 0.3 + rand(-9, 9), rand(0.2, 0.4), 0.09, 1, 2.8, 0.6, 0, 3);
     };
     this.beam = new THREE.Mesh(rayG, this.ray.material.clone());
     this.beam.frustumCulled = false;
@@ -1861,7 +1866,7 @@ export class GameManager {
       const s = this.skiff;
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.25);
       s.boost = s.st.cell;
-      this.audio.roar();
+      this.audio.roar(true);
     }
     const say: Partial<Record<WardenPhase, string>> = {
       anchors: 'Four anchors hold it here. Follow the red tethers and cut them',
@@ -2418,10 +2423,26 @@ export class GameManager {
       this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, 5);
     }
   }
+  /** The Orrery's Space move. Where the Manta's blink draws a straight line, this lights the path it really flew, and
+      lands on a clock face: flat rings, one inside the next. */
+  rewound(path: Float32Array, n: number) {
+    const { lure, pos } = this.skiff,
+      [r, g, b] = this.skiff.st.glow;
+    this.audio.rewind();
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < 3; k++)
+        this.fx.spark(path[i * 4] + rand(-0.7, 0.7), path[i * 4 + 1] + rand(-0.7, 0.7), path[i * 4 + 2] + rand(-0.7, 0.7), 0, 0, 0, rand(0.5, 0.9), 0.15, 3.6, 2.5, 1, 0, 0);
+    this.fx.shock(pos.x, pos.y, pos.z, 5, 0.45, 3.6, 2.5, 1);
+    this.fx.shock(pos.x, pos.y, pos.z, 9, 0.55, r, g, b);
+    this.fx.shock(pos.x, pos.y, pos.z, 13, 0.65, 3.6, 2.5, 1);
+    this.fx.shock(lure.x, lure.y, lure.z, 6, 0.3, r, g, b);
+    this.fx.flash(pos.x, pos.y, pos.z, 7, 0.2, 3.6, 2.5, 1);
+    this.rig.shake(0.12);
+  }
   blinked() {
     const { lure, pos } = this.skiff,
       [r, g, b] = this.skiff.st.glow;
-    this.audio.phase();
+    this.audio.blink();
     this.rig.punch(7);
     for (const p of [lure, pos]) {
       this.fx.shock(p.x, p.y, p.z, 8, 0.32, r, g, b, false);
@@ -2506,7 +2527,7 @@ export class GameManager {
           this.missT = 0.35;
           this.addFlow(0.5, '+NEAR MISS');
           this.earn(50);
-          this.audio.roll();
+          this.audio.whoosh(0.35); // not the Kestrel's roll: that sound is its Space move's alone
         }
         c.nm = 0;
       }
@@ -2579,7 +2600,8 @@ export class GameManager {
     if (scatter) {
       s.vel.addScaledVector(this.rig.aim, -3);
       this.audio.scatter();
-    } else this.audio.pew(1);
+    } else if (st.gun === 'sting') this.audio.sting();
+    else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -2641,7 +2663,14 @@ export class GameManager {
     if (n < 5) return;
     this.fx.flash(x, y, z, 7, 0.16, 1.3, 3.4, 0.6);
     this.fx.shock(x, y, z, 6, 0.26, 1.2, 3, 0.6, false);
-    this.audio.crack(x, z);
+    for (let i = 0; i < 14; i++) {
+      // the darts themselves, thrown out as splinters
+      const a = rand(TAU),
+        u = rand(-1, 1),
+        h = Math.sqrt(1 - u * u);
+      this.fx.spark(x, y, z, Math.cos(a) * h * 30, u * 30, Math.sin(a) * h * 30, rand(0.2, 0.4), 0.07, 1.7, 3.6, 0.9, 0, 4);
+    }
+    this.audio.stingBurst(x, z);
     this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4);
     for (const q of this.targets)
       if (q !== c && q.alive && q.pos.distanceToSquared(c.pos) < 64)
@@ -2803,12 +2832,13 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
     this.bay.launch(_nose, _aim, Math.max(0, s.fwd), this.lock, s.st.bomb);
-    this.fx.flash(_nose.x, _nose.y, _nose.z, 6, 0.16, 1, 1.9, 4.4);
-    this.fx.shock(_nose.x, _nose.y, _nose.z, 5, 0.25, 0.7, 1.5, 4, false);
+    const [r, g, b] = BOMBS[s.st.bomb].spark;
+    this.fx.flash(_nose.x, _nose.y, _nose.z, 6, 0.16, r, g, b);
+    this.fx.shock(_nose.x, _nose.y, _nose.z, 5, 0.25, r * 0.8, g * 0.8, b * 0.8, false);
     s.recoil = 4;
     s.vel.addScaledVector(_aim, -7);
     this.rig.shake(0.22);
-    this.audio.bombAway();
+    this.audio.bombAway(s.st.bomb);
   }
   stepBombs(dt: number) {
     const w = this.world;
@@ -2842,7 +2872,8 @@ export class GameManager {
         b.well = b.kind === 'sun' ? CFG.sunTime : CFG.wellTime;
         b.life = 9;
         b.v.set(0, 0, 0);
-        this.audio.well(x, z, b.well);
+        if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
+        else this.audio.well(x, z, b.well);
       } else if (hit) this.explode(b);
     }
   }
@@ -2866,7 +2897,7 @@ export class GameManager {
     }
     this.fx.flash(b.p.x, b.p.y, b.p.z, 8, 0.18, 0.9, 2.8, 2.5);
     this.fx.shock(b.p.x, b.p.y, b.p.z, 8, 0.3, 0.7, 2.4, 2.2, false);
-    this.audio.whoosh(0.6);
+    this.audio.fan();
     this.bay.douse(b);
   }
   stepMissiles(dt: number) {
@@ -2893,7 +2924,7 @@ export class GameManager {
     this.bay.spend(m);
     this.fx.flash(p.x, p.y, p.z, 6, 0.15, 0.9, 2.6, 2.3);
     this.fx.shock(p.x, p.y, p.z, 5, 0.25, 0.7, 2.3, 2.1, false);
-    this.audio.crack(p.x, p.z);
+    this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();
     for (const c of this.targets)
       if (c.alive && c.pos.distanceTo(p) < Math.sqrt(reachOf(c)) + 3.5)
@@ -3036,8 +3067,8 @@ export class GameManager {
     const R = CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
-    this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R);
-    this.audio.bombBurst(p.x, p.z);
+    this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind);
+    this.audio.bombBurst(p.x, p.z, b.kind);
     this.detonate(p, b.v, R, CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1));
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p);

@@ -275,7 +275,12 @@ export interface PlasmaOrb extends PoolableEntity {
   tti: number;
   passed: boolean;
   puff: number;
+  /** What it looks like, which says who fired it. */
+  look: ShotLook;
 }
+/** Every enemy that shoots has a shot of its own: 'orb' the sentinels, 'needle' the flankers, 'slug' the brutes, 'fang' the
+    Gatekeeper, 'disc' the Warden's core and 'shard' its anchors. */
+export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard';
 
 /* ---------- world ---------- */
 export type IslandKind = 'mid' | 'sky' | 'shelf';

@@ -14,6 +14,10 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - **Keep loading fast.** Everything is generated in code: no image, model or sound files, and nothing loaded from other sites.
 - **Scores stay on the player's device.** No accounts, no server, no online leaderboard.
 - **New ships, enemies and bosses are carved stone, gold and runes.** Generic spaceships and plain machines don't fit.
+- **Every attack and ability has a look and a sound of its own.** No two ships share an effect for a gun, a bomb, a Space
+  move or a boost, and no two enemies share one for an attack. A new ship, enemy or boss gets new ones: you should be able
+  to tell what it is with the sound off, and again with your eyes shut. A different shape or motion where it can be, never
+  only a slightly different colour. The list of who owns what is under [Effects](#effects); add to it.
 - Say plainly what wasn't tested on a real phone. The tests only imitate one.
 
 ## Testing
@@ -135,6 +139,38 @@ small on purpose:
 - The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Warden in that
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.
+
+### Effects
+
+- **The owner asked for this on 2026-12-25**, after the ships' numbers were spread apart: the effects for each craft's attacks
+  and abilities need to be unique, and the same goes for the enemies. Before that, every enemy fired the same orange ball
+  with the same sound, all five bombs left and burst the same blue, and three Space moves shared a sound or a shield.
+- Who owns what. Sounds are functions in `src/audio.ts`.
+
+  | Ship | Gun | Bomb | Space move | Boost |
+  | --- | --- | --- | --- | --- |
+  | Kestrel | Teal bolts, `pew` | Teal; opens with `fan`, seekers pop with `seeker` | Teal shell, `roll` | `drive('afterburner')` |
+  | Scarab | Gold pellets, `scatter` | Ember; the plain big blast with rubble and dust | Wide amber dome, `bulwark` | `drive('ram')` |
+  | Manta | Violet ray, `lance` | Violet; hangs with `well`, then falls inward | A straight line of sparks, `blink` | `phase` |
+  | Orrery | Orange beam, `sear` | White gold; hangs with `sunHum`, goes out in rays | The path it flew lit up, flat rings, `rewind` | `drive('time')` |
+  | Dragonfly | Green darts, `sting`, bursting with `stingBurst` | Green; crackles, then `leap` for each bolt | Tight green dome, `hop` | `drive('wake')` |
+
+  | Enemy | Attack | Look | Sound |
+  | --- | --- | --- | --- |
+  | Sentinel | Charged shot | Orange ball | `charge`, then `plasma` |
+  | Flanker | Three darts | Thin pink needle | `dart` |
+  | Turret | Beam | Thin line that thickens | `lockOn`, then `railgun` |
+  | Brute | Three-shot spread | Big dark red ball that smokes | `mortar` |
+  | Brute | Slam | Red rings | `slamUp`, then `slam` |
+  | Gatekeeper | Volley | Pale spinning blade | `spit`; its roar is `roar()` |
+  | Warden's core | Volley | Violet disc, face on | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
+  | Warden's anchors | Single shot | Gold splinter, upright | `splinter` |
+  | Warden | Sweeping beams, falling lances | As they were | `beamWarn`, `beamFire` |
+
+- Enemy shots are one pool drawn many ways: `SHOTS` in `src/entities.ts`. Bomb colours are `BOMBS` in `src/ordnance.ts`, and
+  each bomb's burst is a branch of `burst` there.
+- **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
+  up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 
 ### Menus
 
