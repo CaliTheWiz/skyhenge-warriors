@@ -77,8 +77,8 @@ export const openBrowser = async () => {
 
 /** Opens the game and waits until it is ready. With `debug`, `window.game` exists and nothing moves until a test calls
     game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. */
-export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0 } = {}) => {
-  const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone }),
+export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1 } = {}) => {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
   page.setDefaultTimeout(120000);

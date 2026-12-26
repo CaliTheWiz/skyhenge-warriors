@@ -69,7 +69,7 @@ function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: nu
 
 /* ---------- Kestrel ---------- */
 function kestrel(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, true),
     IVORY = 0xf4e6cb,
     CORAL = 0xe0603f,
     TEAL = 0x1f6f78;
