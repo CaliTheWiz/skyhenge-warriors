@@ -103,6 +103,7 @@ export class TouchController {
     this.shown = null;
     this.bindStick(el.zone, this.fly);
     this.bindStick(el.aimZone, this.aim);
+    this.bindPat(el.aimZone);
     this.bindButtons();
     this.bindPhoto(game.canvas);
     const saved = read(MODE);
@@ -192,6 +193,40 @@ export class TouchController {
     this.game.listenTo(on, 'pointermove', e => stick.move(e));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       this.game.listenTo(on, type, e => stick.up(e));
+  }
+  /** Two quick taps on the empty space to the right turn the view to the next target. Only touches that begin on that empty
+      space count, so the buttons keep their own taps, and a touch that slides or lingers is aiming, not tapping. */
+  private bindPat(on: HTMLElement) {
+    let finger: number | null = null,
+      began = 0,
+      far = 0,
+      last = -Infinity; // when the first tap of a pair lifted
+    const at = new Vector2(),
+      first = new Vector2();
+    this.game.listenTo(on, 'pointerdown', e => {
+      if (finger !== null) return;
+      finger = e.pointerId;
+      began = e.timeStamp;
+      far = 0;
+      at.set(e.clientX, e.clientY);
+    });
+    this.game.listenTo(on, 'pointermove', e => {
+      if (e.pointerId === finger) far = Math.max(far, len(e.clientX - at.x, e.clientY - at.y));
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const)
+      this.game.listenTo(on, type, e => {
+        if (e.pointerId !== finger) return;
+        finger = null;
+        if (type !== 'pointerup' || e.timeStamp - began > TOUCH.pat * 1000 || far > TOUCH.patMove) {
+          last = -Infinity;
+        } else if (began - last < TOUCH.patGap * 1000 && at.distanceTo(first) < TOUCH.patNear) {
+          last = -Infinity;
+          this.game.faceNext();
+        } else {
+          last = e.timeStamp;
+          first.copy(at);
+        }
+      });
   }
   /** FIRE and BOOST: held down they do their job, and sliding the same thumb aims. */
   private bindHold(which: 'fire' | 'boost', down?: () => void, up?: () => void) {

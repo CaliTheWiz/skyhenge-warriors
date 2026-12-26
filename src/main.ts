@@ -11,6 +11,8 @@ import {
   CAMERA,
   CFG,
   CHASSIS_CONFIGS,
+  FACE,
+  FLIGHT,
   INPUT_BUFFER,
   LOOK,
   MAX_DT,
@@ -509,6 +511,13 @@ export class GameManager {
   charges = 0;
   bombBuffer = 0;
   greeted = false;
+  /** Ships whose way of flying has been explained this visit, and the seconds until the next explanation shows. */
+  private readonly tipped = new Set<ChassisId>();
+  private tipT = 0;
+  /** What the Orrery is circling. */
+  private hub: Target | null = null;
+  /** Where the view is swinging to after a double tap or T, the seconds it has left to get there, and what it last turned to. */
+  private readonly face: { at: THREE.Vector3 | null; t: number; last: THREE.Vector3 | null } = { at: null, t: 0, last: null };
   private windy = false;
   shotDir: THREE.Vector3;
   ripple: { p: THREE.Vector3; t: number; k: number };
@@ -776,7 +785,7 @@ export class GameManager {
       this.toggleGhost(on);
     }
     this.keys = new Set();
-    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
+    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false, orbit: null };
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -1090,6 +1099,7 @@ export class GameManager {
       }
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.fsm.inControl) this.pause();
@@ -1139,6 +1149,7 @@ export class GameManager {
       const k = LOOK.sens * this.lookSpeed;
       if (Math.abs(e.movementX) < LOOK.jump && Math.abs(e.movementY) < LOOK.jump)
         this.rig.gaze(e.movementX * k, -e.movementY * k * this.lookUp);
+      if (len(e.movementX, e.movementY) > 12) this.face.at = null; // a firm hand on the mouse takes the view back
     });
     this.listenTo(document, 'mouseleave', () => (this.cursor.x = this.cursor.y = 0));
     this.listenTo(document, 'pointerlockerror', () => this.lockHint());
@@ -1328,8 +1339,63 @@ export class GameManager {
       );
     }
     this.touch.merge(i, dt);
+    this.swing(dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
+    // the Orrery circles what is in its sights. A target that slips a little off the crosshair is still held
+    let hub: Target | null = null;
+    if (this.skiff.st.trait === 'flywheel' && Math.abs(i.steer) > 0.12) {
+      hub = this.lock ?? this.hub;
+      if (hub && hub !== this.lock) {
+        const d = _aim.copy(hub.pos).sub(this.rig.eye).length();
+        if (!hub.alive || hub.pos.distanceTo(this.skiff.pos) > CFG.lockRange * 1.15 || _aim.dot(this.rig.sight()) < d * Math.cos(FLIGHT.orbitKeep))
+          hub = null;
+      }
+    }
+    this.hub = hub;
+    i.orbit = hub ? hub.pos : null;
+  }
+  /** Turns the view to the nearest thing that still needs breaking: a double tap on the right of a phone, or T. Asked again
+      while you are still looking at the one it gave you, it moves on to the next nearest, so asking again works through
+      them all. Returns whether there was anything to face. */
+  faceNext() {
+    if (!this.fsm.inControl || this.photo) return false;
+    const from = this.skiff.pos,
+      list = this.targets
+        .filter(c => c.alive && isGoal(c))
+        .map(c => c.pos)
+        .sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from));
+    if (!list.length) {
+      if (this.warden.active) list.push(this.warden.home);
+      else if (this.keeper.active) list.push(this.keeper.pos); // between places: the boss itself
+    }
+    if (!list.length) return false;
+    const f = this.face,
+      was = f.last ? list.indexOf(f.last) : -1,
+      d = was < 0 ? 0 : _aim.copy(list[was]).sub(this.rig.eye).length(),
+      on = was >= 0 && _aim.dot(this.rig.sight()) > d * Math.cos(FACE.ahead);
+    f.at = f.last = list[on ? (was + 1) % list.length : 0];
+    f.t = FACE.time;
+    this.audio.tick();
+    return true;
+  }
+  /** Carries the view toward the point `faceNext` chose, quickly but not in one jump. */
+  private swing(dt: number) {
+    const f = this.face,
+      rig = this.rig;
+    if (!f.at) return;
+    const dx = f.at.x - rig.eye.x,
+      dy = f.at.y - rig.eye.y,
+      dz = f.at.z - rig.eye.z,
+      ey = wrapAngle(Math.atan2(-dx, -dz) - rig.yaw),
+      ep = clamp(Math.atan2(dy, len(dx, dz)), LOOK.down, LOOK.up) - rig.pitch,
+      share = 1 - Math.exp(-FACE.turn * dt),
+      most = FACE.most * dt;
+    rig.yaw = wrapAngle(rig.yaw + clamp(ey * share, -most, most));
+    rig.pitch += clamp(ep * share, -most, most);
+    f.t -= dt;
+    // a thumb that slides to aim takes the view back
+    if (f.t <= 0 || (Math.abs(ey) < FACE.done && Math.abs(ep) < FACE.done) || len(this.touch.aim.tilt.x, this.touch.aim.tilt.y) > 0.4) f.at = null;
   }
 
   /** Opens one page of the title panel. */
@@ -1655,6 +1721,10 @@ export class GameManager {
       this.wakeKeeper();
     }
     if (fresh) this.audio.whoosh(0.4);
+    // every ship answers the stick its own way, so each one says how the first time it is flown
+    this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
+    this.tipped.add(this.ship);
+    this.hub = this.face.at = this.face.last = null;
     if (!this.greeted) {
       this.greeted = true;
       this.hud.toast(
@@ -3356,6 +3426,7 @@ export class GameManager {
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       if (!this.photo) this.readInput(dt);
+      if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on ? 0 : 1], 4200);
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
@@ -3402,6 +3473,12 @@ export class GameManager {
       this.stepMissiles(h);
       this.stepBarrels(h);
       if (s.dead) break;
+    }
+    if (s.veer) {
+      // the Kestrel banked or the Orrery circled: the view goes round with the ship
+      this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
+      if (playing && !this.photo) this.rig.yaw = this.inp.yaw;
+      s.veer = 0;
     }
     s.ahead = this.acc;
     s.settle(); // draw between ticks by carrying the leftover time forward
@@ -3619,6 +3696,7 @@ export class GameManager {
         up: getSvg('up'),
         down: getSvg('down'),
         marker: getSvg('mark4'),
+        level: getSvg('level'),
         toast: getEl('toast'),
       },
       was: Partial<Record<string, number | boolean>> = {};
@@ -3691,6 +3769,8 @@ export class GameManager {
       fm: (v: number) => (el.meter.style.transform = `scaleX(${v / 40})`),
       wn: (v: boolean) => (el.warn.style.opacity = v ? '1' : '0'),
       lk: (v: boolean) => el.ret.classList.toggle('locked', v),
+      // the level line: how far it sits below or above the crosshair, and its tilt, packed into one number
+      lv: (v: number) => el.level.setAttribute('transform', `translate(0 ${Math.floor(v / 200) - 500}) rotate(${(v % 200) - 100} 32 32)`),
       c: (v: number) => {
         el.ch.setAttribute('stroke-dasharray', `${v / 60} 1`);
         el.ch.style.opacity = v ? '1' : '0';
@@ -3940,6 +4020,11 @@ export class GameManager {
           el.ret.style.transform = el.distW.style.transform = `translate(${W / 2}px,${H / 2}px)`;
         }
         set('lk', !!T);
+        // a faint line beside the crosshair marks level: it sinks as you look up and climbs as you look down, further the
+        // steeper the view, so a glance says which way up you are even with no skyline in sight
+        const most = Math.min(H * 0.11, 60), // short of the messages above the crosshair and the range below it
+          tilt = clamp(Math.round(self.rig.s.roll.x * 57.2958), -90, 90);
+        set('lv', (Math.round((most * Math.asinh(3 * self.rig.pitch)) / Math.asinh(3 * LOOK.up)) + 500) * 200 + tilt + 100);
         set('c', Math.round(Math.max(s.charge, self.lanceK) * 60));
         // pointer arc: rides the reticle's rim and always leans toward the nearest thing that still needs breaking
         let near: THREE.Vector3 | null = null,

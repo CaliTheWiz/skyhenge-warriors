@@ -24,6 +24,7 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
+| `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
@@ -35,7 +36,10 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-25 it finished 10 of 10 runs in 131 to 184 seconds, with over 500 seconds left on the clock.
+  2026-12-26, with each ship flying its own way, it finished 10 of 10 runs in 128 to 203 seconds, with over 480 seconds left
+  on the clock. It flies the Kestrel by looking where it wants to go, because the Kestrel can't slide sideways.
+- Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
+  paused; `fresh` in `tests/flight.mjs` shows the way round it.
 - Tests draw in software, so they say nothing about frame rate, heat, sound or how steering feels in the hand.
 
 ## Decisions, and why
@@ -54,6 +58,22 @@ Now the left stick moves the ship: push further to go faster, let go to stop. FI
 slides. BOOST aims the same way, and a quick tap does the ship's special move. Empty space on the right turns the view without
 shooting. The cost is that one thumb can't hold FIRE and BOOST together. While FIRE is held, the view drifts gently onto a
 target; that is aim help, not auto-fire.
+
+The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five.
+
+### Keeping your bearings
+
+The owner enjoys the controls but loses track of which way is up and where to go next, mostly on the phone. Two aids, both
+small on purpose:
+
+- **A faint level line beside the crosshair.** It sinks as you look up and climbs as you look down. It is a gauge, not a true
+  horizon: a true one leaves the screen after about ten degrees. It stops short of the messages above the crosshair and the
+  range below it.
+- **Two quick taps on the empty space to the right, or T, turn the view to the nearest thing that still needs breaking**, the
+  same thing the pink pointer round the crosshair leans toward. Again while still looking at it moves on to the next nearest.
+  Only taps that start on empty space count, so FIRE, BOOST and BOMB keep theirs, and a touch that slides or lingers is aiming.
+  It turns the view and nothing else: it never moves the ship or fires.
 
 ### Shape of a run
 
@@ -77,6 +97,24 @@ target; that is aim help, not auto-fire.
 ### Ships
 
 - Five ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- **Each ship answers the stick its own way**, because the owner wanted the ships to feel more unlike each other. The numbers
+  are in `FLIGHT` in `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same
+  handling as thumbs.
+
+  | Ship | How it flies |
+  | --- | --- |
+  | Dragonfly | Free: the same in every direction, stops on the spot. This is how every ship flew before |
+  | Kestrel | A jet: forward is thrust, sideways banks the view round, back brakes. It never slides sideways or backs up |
+  | Scarab | A heavy hovercraft: slow to get moving along or across, stops the moment you let go |
+  | Manta | A glider: let go and it sails on the way it was going while you look and shoot anywhere; push against it to brake |
+  | Orrery | Sideways circles whatever is in its sights at a steady range; flying straight winds its speed up |
+
+- The Kestrel's left stick turns the view, which sounds like the "steers its nose" scheme that was thrown out. The difference
+  is that it only moves while you push, so you can always stop.
+- The Scarab only eases off when the stick is eased back, and brakes hard only when it is let go or reversed. Braking hard on
+  any drop made it crawl under an unsteady thumb; the pilot lost three runs in a row that way.
+- The Manta still has to be nearly still five seconds after letting go. A longer glide starts to feel like a ship that flies
+  itself.
 - The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Warden in that
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.
