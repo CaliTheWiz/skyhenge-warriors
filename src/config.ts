@@ -45,13 +45,20 @@ export const FLIGHT = {
   bankDead: 0.14, // sideways travel that does nothing, so a push straight ahead stays straight
   brake: 4.2, // how fast pulling back stops it
   roll: 0.56, // how far the hull tips into a turn, in radians
-  // Scarab, a heavy hovercraft: slow to get going in any direction, and stops the moment you ease off
-  heave: 1.5, // how fast a sideways push builds
-  halt: 7, // how fast it stops
+  // Scarab, a heavy hovercraft: its engine has to wind up, so it creeps at first and then charges, in any direction, and it
+  // stops dead the moment you let go. Timing alone was too faint to feel on a phone; the creep is what makes it heavy
+  heave: 1.5, // how fast a sideways push builds, once wound up
+  halt: 12, // how fast it stops
   ease: 2.4, // how fast it settles to a lower speed when the stick is only eased back
-  // Manta, a glider: keeps going the way it was flying whatever you look at, and only fades out slowly when you let go
+  windUp: 1.5, // seconds of pushing before the engine is at full pull
+  windDown: 0.35, // seconds of letting go before it has to wind up from nothing again
+  lug: [0.1, 1.9], // share of its thrust it has with the engine cold and with it wound up
+  // Manta, a glider: it slides wide through turns, keeps going the way it was flying whatever you look at, and only
+  // fades out slowly when you let go
   airbrake: 3.2, // pushing against the way it is flying
-  // Orrery: a sideways push circles whatever is in its sights
+  slip: 1.7, // how much further than other ships it slides off the middle of the screen, so the glide can be seen
+  // Orrery: a sideways push always circles. With something in its sights it circles that; with nothing, the point ahead
+  orbitFree: 42, // metres ahead of the ship that point is
   orbitNear: 9, // metres: closer than this it circles as if it were this far
   orbitTurn: 2.4, // fastest the view swings round a target, in radians a second
   orbitKeep: 0.4, // how far off the crosshair a target can slip and still be circled, in radians
@@ -279,13 +286,13 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     },
     trait: 'planted',
     thrust: 1.3,
-    surge: 1.7,
-    coast: 7,
+    surge: 2.4,
+    coast: 12,
     ways: [0.7, 0.62, 0.55],
     glow: [2.3, 1.35, 0.32],
     driveName: 'Ram',
-    say: 'An armoured hovercraft. Heavy to get moving, stops dead, goes where you point it',
-    tip: ['Scarab: heavy to get moving, stops the moment you let go', 'Scarab: heavy to get moving, stops the moment you let go'],
+    say: 'An armoured hovercraft. It creeps while its engine winds up, then charges, and stops dead',
+    tip: ['Scarab: hold the stick and it winds up. Let go and it stops dead', 'Scarab: hold a key and it winds up. Let go and it stops dead'],
     bars: [0.45, 1, 0.3],
     kit: [
       ['Scatter cannon', 'Seven pellets; brutal up close, weak at range'],
@@ -293,7 +300,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       ['Bulwark', 'A pulse that throws back every shot and hurts what is near'],
       ['Ram', 'A plate up front eats shots, and you can ram anything'],
     ],
-    cruise: 38,
+    cruise: 42,
     boost: 62,
     drain: 0.26,
     grip: 10,
@@ -327,14 +334,14 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       relic: 'M18 6L21 10H27L30 6L31 12L47 27L31 25L25 29L24 39L23 29L17 25L1 27L17 12Z',
     },
     trait: 'glide',
-    thrust: 1.5,
+    thrust: 0.95,
     surge: 2.7,
-    coast: 0.6,
+    coast: 0.4,
     ways: [0.45, 0.85, 0.7],
     glow: [1.35, 0.8, 3.1],
     driveName: 'Phase',
-    say: 'A dark glider. Let go and it sails on while you look and shoot anywhere',
-    tip: ['Manta: let go and it glides on. Pull back to brake', 'Manta: let go and it glides on. Push the other way to brake'],
+    say: 'A dark glider. It slides wide through turns and sails on when you let go',
+    tip: ['Manta: it slides, and glides on when you let go. Pull back to brake', 'Manta: it slides, and glides on when you let go. Push back to brake'],
     bars: [0.7, 0.25, 0.55],
     kit: [
       ['Lance', 'Hold to charge, let go to pierce everything in line'],
@@ -376,8 +383,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
         'M24 0L27 9V11A17 11 0 0 1 27 32V36L24 40L21 36V32A17 11 0 0 1 21 11V9ZM21 15A12.5 7.4 0 0 0 21 28ZM27 15V28A12.5 7.4 0 0 0 27 15Z',
       relic: 'M24 0L27 5A16 16 0 1 1 21 5ZM24 10A10.5 10.5 0 1 0 24.1 10ZM24 15A5.5 5.5 0 1 1 23.9 15Z',
     },
-    say: 'A hull through a stone ring. Circles what you aim at, and winds up flying straight',
-    tip: ['Orrery: sideways circles your target. Fly straight to wind up', 'Orrery: A and D circle your target. Fly straight to wind up'],
+    say: 'A hull in a stone ring. Sideways it circles what is ahead; straight flight winds it up',
+    tip: ['Orrery: sideways circles what is ahead. Fly straight to wind up', 'Orrery: A and D circle what is ahead. Fly straight to wind up'],
     bars: [0.85, 0.55, 0.4],
     kit: [
       ['Sunbeam', 'A steady ray that burns hotter the longer it stays on one target'],

@@ -36,10 +36,12 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-26, with each ship flying its own way, it finished 10 of 10 runs in 128 to 203 seconds, with over 480 seconds left
+  2026-12-26, with each ship flying its own way, it finished 10 of 10 runs in 123 to 199 seconds, with over 490 seconds left
   on the clock. It flies the Kestrel by looking where it wants to go, because the Kestrel can't slide sideways.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
+- Enemies wake 2.5 seconds into a run, and one stray shot knocks a coasting ship about. `flight` keeps them asleep while it
+  measures.
 - Tests draw in software, so they say nothing about frame rate, heat, sound or how steering feels in the hand.
 
 ## Decisions, and why
@@ -60,7 +62,8 @@ shooting. The cost is that one thumb can't hold FIRE and BOOST together. While F
 target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five.
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five, picking each
+from the menu with a real tap.
 
 ### Keeping your bearings
 
@@ -105,16 +108,21 @@ small on purpose:
   | --- | --- |
   | Dragonfly | Free: the same in every direction, stops on the spot. This is how every ship flew before |
   | Kestrel | A jet: forward is thrust, sideways banks the view round, back brakes. It never slides sideways or backs up |
-  | Scarab | A heavy hovercraft: slow to get moving along or across, stops the moment you let go |
-  | Manta | A glider: let go and it sails on the way it was going while you look and shoot anywhere; push against it to brake |
-  | Orrery | Sideways circles whatever is in its sights at a steady range; flying straight winds its speed up |
+  | Scarab | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Stops dead when you let go |
+  | Manta | A glider: slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Push against it to brake |
+  | Orrery | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight winds its speed up |
 
+- **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Scarab, Manta and
+  Orrery sped up and slowed down, and the Orrery circled only with a target locked. The owner flew it and said only the
+  Kestrel felt different. So each ship now does something the others don't do at all: the Kestrel turns instead of sliding, the
+  Scarab creeps before it goes, the Manta keeps sliding, the Orrery's view swings round as it sidesteps.
 - The Kestrel's left stick turns the view, which sounds like the "steers its nose" scheme that was thrown out. The difference
   is that it only moves while you push, so you can always stop.
 - The Scarab only eases off when the stick is eased back, and brakes hard only when it is let go or reversed. Braking hard on
   any drop made it crawl under an unsteady thumb; the pilot lost three runs in a row that way.
-- The Manta still has to be nearly still five seconds after letting go. A longer glide starts to feel like a ship that flies
-  itself.
+- The Manta fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
+  glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
+  other ships, so the glide can be seen.
 - The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Warden in that
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.

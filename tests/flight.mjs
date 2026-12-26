@@ -1,6 +1,18 @@
 /* Each ship answers the stick its own way, and none of them flies itself. Checked with real touches on a phone held
    sideways, then with keys. Also the two aids for keeping your bearings: the level line and turning to the next target. */
-import { check, fingers, openGame, run, shot } from './lib.mjs';
+import { check, fingers, openGame, shot } from './lib.mjs';
+
+/** Moves the game on by whole frames, like `run` in lib.mjs, but with the enemies kept asleep: they wake 2.5 seconds into a
+    run, and one stray shot knocks a coasting ship about enough to spoil a measurement. */
+const run = (page, frames) =>
+  page.evaluate(n => {
+    for (let i = 0; i < n; i++) {
+      game.elapsed = Math.min(game.elapsed, 2);
+      game.tick(1 / 60);
+    }
+    game.touch.sync();
+    game.draw();
+  }, frames);
 
 const SHIPS = { interceptor: 'Kestrel', vanguard: 'Scarab', phantom: 'Manta', orrery: 'Orrery', dragonfly: 'Dragonfly' };
 
@@ -56,13 +68,25 @@ export default async ({ browser, url }) => {
         await run(page, frames);
       };
 
+    // picked the way a player picks them, from the menu, because a style that only a test can switch on is no use
     for (const [ship, name] of Object.entries(SHIPS)) {
-      await fresh(page, ship);
-      await stick(0, 1, 150);
+      await page.evaluate(() => game.state !== 'TITLE' && game.toTitle());
+      await run(page, 5);
+      await page.tap(`#ships [data-k="${ship}"]`);
+      await page.tap('#launch');
+      await run(page, 40);
+      const flown = await page.evaluate(() => game.skiff.kind);
+      await stick(0, 1, 180);
       const go = await read(page);
       await let_go(300);
-      const still = await read(page);
-      check(go.speed > 25 && still.speed < 3, `${name}: flies when the stick is pushed (${go.speed.toFixed(0)} m/s) and stops by itself when it is let go (${still.speed.toFixed(1)} m/s after five seconds)`);
+      const five = await read(page);
+      await run(page, 180);
+      const eight = await read(page);
+      // the Manta is a glider, so it gets longer to fade out, but it still has to stop
+      check(
+        flown === ship && go.speed > 25 && (ship === 'phantom' ? five.speed < go.speed / 4 && eight.speed < 3 : five.speed < 3),
+        `${name}: picked from the menu, it flies when the stick is pushed (${go.speed.toFixed(0)} m/s) and stops by itself when it is let go (${five.speed.toFixed(1)} m/s after five seconds, ${eight.speed.toFixed(1)} after eight)`,
+      );
     }
 
     // Kestrel: a jet
@@ -94,23 +118,28 @@ export default async ({ browser, url }) => {
     check(b.side > 25 && Math.abs(b.yaw - a.yaw) < 0.01, `Dragonfly: the stick to the right slides it right (${b.side.toFixed(0)} m/s) and leaves the view alone`);
     await let_go(1);
 
-    // Scarab: heavy to get moving, quick to stop
-    const half = async ship => {
-      await fresh(page, ship);
-      const top = await page.evaluate(() => game.skiff.st.cruise);
-      await touch('touchStart', [[1, ...box]]);
-      await touch('touchMove', [[1, box[0], box[1] - 58]]);
-      let n = 0;
-      for (; n < 200 && (await read(page)).fwd < top / 2; n += 4) await run(page, 4);
-      return n / 60;
-    };
-    const fly = await half('dragonfly');
-    await let_go(1);
-    const scarab = await half('vanguard');
+    // Scarab: its engine winds up, so it creeps and then charges, and it stops dead
+    await fresh(page, 'vanguard');
+    const top = await page.evaluate(() => game.skiff.st.cruise);
+    await touch('touchStart', [[1, ...box]]);
+    await touch('touchMove', [[1, box[0], box[1] - 58]]);
+    await run(page, 30);
+    a = await read(page);
     await run(page, 120);
-    await let_go(30);
     b = await read(page);
-    check(scarab > fly * 3 && b.speed < 3, `Scarab: heavy to get moving (${scarab.toFixed(2)} s to half speed, the Dragonfly ${fly.toFixed(2)} s) and stopped half a second after letting go (${b.speed.toFixed(1)} m/s)`);
+    await let_go(15);
+    c = await read(page);
+    check(
+      a.fwd < top * 0.15 && b.fwd > top * 0.8 && c.speed < 3,
+      `Scarab: creeps while its engine winds up (${a.fwd.toFixed(0)} of ${top} m/s after half a second), then charges (${b.fwd.toFixed(0)} m/s after two and a half) and stops dead (${c.speed.toFixed(1)} m/s a quarter second after letting go)`,
+    );
+    await run(page, 60); // long enough for the engine to go cold
+    await stick(1, 0, 30);
+    a = await read(page);
+    await run(page, 120);
+    b = await read(page);
+    check(a.side < 6 && b.side > 18, `Scarab: sideways is heavy too (${a.side.toFixed(0)} m/s after half a second, ${b.side.toFixed(0)} after two and a half)`);
+    await let_go(1);
 
     // Manta: keeps its course while you look elsewhere
     await fresh(page, 'phantom');
@@ -122,6 +151,19 @@ export default async ({ browser, url }) => {
     b = await read(page);
     const course = Math.atan2(-(b.x - a.x), -(b.z - a.z)); // the way it actually went, as a view angle
     check(Math.abs(Math.atan2(Math.sin(course - a.yaw), Math.cos(course - a.yaw))) < 0.25 && b.speed > 18, `Manta: let go and it glides on the way it was going while you look elsewhere (still ${b.speed.toFixed(0)} m/s after 0.75 s)`);
+    // and with the stick still pushed it slides wide through a turn, where the Dragonfly just goes the new way
+    const slide = async ship => {
+      await fresh(page, ship);
+      await stick(0, 1, 150);
+      await page.evaluate(() => game.rig.gaze(Math.PI / 2, 0)); // look hard right, stick still forward
+      await run(page, 30);
+      const r = await read(page);
+      await let_go(1);
+      return -r.side; // what is left of the old course, which is now to the left
+    };
+    const manta = await slide('phantom'),
+      fly = await slide('dragonfly');
+    check(manta > 18 && fly < 3, `Manta: slides wide through a turn (${manta.toFixed(0)} m/s still on its old course half a second after turning; the Dragonfly ${fly.toFixed(0)})`);
     await fresh(page, 'phantom');
     await stick(0, 1, 150);
     await let_go(1);
@@ -180,12 +222,21 @@ export default async ({ browser, url }) => {
     c = await read(page);
     check(c.speed < 3, `Orrery: stops circling when the stick is let go (${c.speed.toFixed(1)} m/s)`);
     await fresh(page, 'orrery');
-    await page.evaluate(() => game.rig.gaze(0, 1.2)); // nothing in its sights
+    await page.evaluate(() => {
+      // looking over the middle of the map, a little up, with nothing in its sights
+      const p = game.skiff.pos;
+      game.rig.yaw = Math.atan2(p.x, p.z + 45);
+      game.rig.pitch = 0.45;
+    });
     await run(page, 20);
     a = await read(page);
-    await stick(1, 0, 60);
+    const free = await page.evaluate(() => game.lock === null);
+    await stick(1, 0, 120);
     b = await read(page);
-    check(Math.abs(b.yaw - a.yaw) < 0.01 && b.side > 12, 'Orrery: with nothing in its sights the stick to the side just slides it sideways');
+    const round = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)),
+      // the middle of the circle it flew, from where it is now: straight ahead, as far as it travelled per radian turned
+      ahead = Math.hypot(b.x - a.x, b.z - a.z) / (2 * Math.sin(Math.abs(round) / 2));
+    check(free && round > 0.8 && b.side > 20 && Math.abs(b.fwd) < 6 && ahead > 30 && ahead < 55, `Orrery: with nothing in its sights the stick to the side circles the point ahead (${round.toFixed(1)} rad round in two seconds, ${ahead.toFixed(0)} m away, ${b.side.toFixed(0)} m/s across and ${b.fwd.toFixed(0)} along${free ? '' : ', but something was in its sights'})`);
     await let_go(1);
 
     // double tap on the empty space to the right
@@ -290,7 +341,12 @@ export default async ({ browser, url }) => {
       const go = await read(page);
       await run(page, 300);
       const still = await read(page);
-      check(go.speed > 25 && still.speed < 3, `${name}, keys: W flies (${go.speed.toFixed(0)} m/s) and it stops by itself (${still.speed.toFixed(1)} m/s after five seconds)`);
+      await run(page, 180);
+      const eight = await read(page);
+      check(
+        go.speed > 25 && (ship === 'phantom' ? still.speed < go.speed / 4 && eight.speed < 3 : still.speed < 3),
+        `${name}, keys: W flies (${go.speed.toFixed(0)} m/s) and it stops by itself (${still.speed.toFixed(1)} m/s after five seconds, ${eight.speed.toFixed(1)} after eight)`,
+      );
     }
     await fresh(page, 'interceptor');
     let a = await read(page);

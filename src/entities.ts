@@ -156,6 +156,8 @@ export class PlayerSkiff {
   /** How far the ship itself has turned the view since it was last collected, in radians: the Kestrel banking, the Orrery
       circling. Left is positive. */
   veer = 0;
+  /** The Scarab's engine, 0 cold to 1 wound up. */
+  revs = 0;
   private look = 0;
   /** The last two seconds, ten samples each: x, y, z, hull. Lets the Orrery step back into them. */
   private readonly past = new Float32Array(20 * 4);
@@ -456,6 +458,7 @@ export class PlayerSkiff {
     this.boostCd = 0;
     this.spool = 0;
     this.veer = 0;
+    this.revs = 0;
     this.pastN = 0;
     this.smoke = 0;
     this.flow = 1;
@@ -667,11 +670,11 @@ export class PlayerSkiff {
     // the velocity being asked for, in view space, with height keys always meaning straight up
     const push = this.boosting || this.burst > 0;
     let top = this.burst > 0 ? st.boost + 24 * this.burstPow : this.boosting ? st.boost : st.cruise;
-    // the Orrery circles whatever is in its sights, at its full speed, for as long as the stick is pushed sideways
-    const ring = st.trait === 'flywheel' && inp.orbit && Math.abs(inp.steer) > 0.12 ? inp.orbit : null,
+    // the Orrery circles at its full speed for as long as the stick is pushed sideways
+    const circling = st.trait === 'flywheel' && Math.abs(inp.steer) > 0.12,
       braking = jet && inp.throttle < 0;
     let wf = braking ? 0 : inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
-      ws = jet ? 0 : -inp.steer * (ring ? 1 : st.ways[1]),
+      ws = jet ? 0 : -inp.steer * (circling ? 1 : st.ways[1]),
       wu = inp.lift * st.ways[2];
     if (push && Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05 && !braking) wf = 1; // boost alone means go
     if (jet) {
@@ -686,12 +689,15 @@ export class PlayerSkiff {
       const turn = Math.abs(wrapAngle(yaw - this.look)) / dt;
       this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? 0.24 : -0.6) - Math.min(turn, 4) * 0.22), 0, 1);
       top += this.spool * 26;
-      if (ring) {
-        // the view swings round with the ship, and a pull toward the middle keeps the circle from opening out
-        const turn = clamp(s / Math.max(len(ring.x - p.x, ring.z - p.z), FLIGHT.orbitNear), -FLIGHT.orbitTurn, FLIGHT.orbitTurn),
-          off = wrapAngle(Math.atan2(p.x - ring.x, p.z - ring.z) - yaw);
+      if (circling) {
+        // round whatever is in its sights, or the point ahead when nothing is. The view swings round with the ship, and a
+        // pull toward the middle keeps the circle from opening out
+        const hub = inp.orbit,
+          turn = clamp(s / (hub ? Math.max(len(hub.x - p.x, hub.z - p.z), FLIGHT.orbitNear) : FLIGHT.orbitFree), -FLIGHT.orbitTurn, FLIGHT.orbitTurn),
+          off = hub ? wrapAngle(Math.atan2(p.x - hub.x, p.z - hub.z) - yaw) : 0;
         this.veer += (turn + clamp(off * FLIGHT.orbitHold, -FLIGHT.orbitHoldMost, FLIGHT.orbitHoldMost)) * dt;
-        f += s * turn * dt;
+        f += s * turn * cp * dt;
+        u -= s * turn * sp * dt;
       }
     }
     this.look = yaw;
@@ -721,10 +727,14 @@ export class PlayerSkiff {
       s = damp(s, ws, k, dt);
       u = damp(u, 0, k, dt);
     } else if (st.trait === 'planted') {
-      // the Scarab: heavy to get moving along or across, and it stops the moment less is asked of it
+      // the Scarab: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it stops
+      // the moment the stick is let go. Boost has it wound up at once
       // (easing the stick back a little only eases the speed back, or an unsteady thumb would keep slamming the brakes)
-      const pace = (want: number, has: number, go: number, stop: number) =>
-        !want || want * has < 0 ? stop : Math.abs(want) > Math.abs(has) ? go : FLIGHT.ease;
+      const held = Math.abs(wf) + Math.abs(ws) > 0.05 * top;
+      this.revs = clamp(this.revs + dt * (push ? 4 : held ? 1 / FLIGHT.windUp : -1 / FLIGHT.windDown), 0, 1);
+      const lug = lerp(FLIGHT.lug[0], FLIGHT.lug[1], this.revs * this.revs),
+        pace = (want: number, has: number, go: number, stop: number) =>
+          !want || want * has < 0 ? stop : Math.abs(want) > Math.abs(has) ? go * lug : FLIGHT.ease;
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : pace(wf, f, st.thrust, st.coast), dt);
       s = damp(s, ws, this.drift ? grip : pace(ws, s, FLIGHT.heave, FLIGHT.halt), dt);
       u = damp(u, 0, grip, dt);

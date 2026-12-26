@@ -199,7 +199,8 @@ export class CameraRig {
     this.ease(s.roll, k.roll * C.rollShare, C.rollW);
     this.ease(s.lag, clamp(k.accel * C.lag, C.lagMin, C.lagMax), C.lagW); // boost lag: thrust stretches the arm, braking squeezes it
     this.ease(s.arm, C.arm + k.boostVis * C.armBoost + k.driftVis * C.armDrift, C.armW);
-    this.ease(s.lead, clamp(k.side * C.sway, -C.swayMax, C.swayMax), C.swayW); // the skiff leads a strafe or climb and the lens catches up
+    const slip = k.st.trait === 'glide' ? FLIGHT.slip : 1; // the Manta's long slides show
+    this.ease(s.lead, clamp(k.side * C.sway * slip, -C.swayMax * slip, C.swayMax * slip), C.swayW); // the skiff leads a strafe or climb and the lens catches up
     this.ease(s.y, clamp(k.rise * C.sway, -C.swayMax * 0.7, C.swayMax * 0.7), C.swayW);
     this.ease(s.dip, smooth(C.dipFrom, C.dipTo, speed) * low * C.dip, C.dipW); // ground rush: fast and low pulls the lens toward the deck
     const F = this.sight(),
