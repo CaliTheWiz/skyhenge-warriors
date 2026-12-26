@@ -207,6 +207,10 @@ export interface Bolt extends PoolableEntity {
   dmg: number;
   w: number;
   l: number;
+  /** Which cannon fired it; each has a shot of its own shape. */
+  gun: ChassisConfig['gun'];
+  /** A turn about its own path, so no two lie the same way. */
+  roll: number;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
@@ -218,6 +222,8 @@ export interface Bomb extends PoolableEntity {
   well: number;
   readonly core: Prop;
   readonly hoops: readonly Prop[];
+  /** The Scarab's siege bomb is a lump of rock, not a ball of light. */
+  readonly rock: Prop;
 }
 /** A bomb charge waiting to be picked up. */
 export interface Charge {

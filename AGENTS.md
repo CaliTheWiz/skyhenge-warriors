@@ -16,8 +16,9 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - **New ships, enemies and bosses are carved stone, gold and runes.** Generic spaceships and plain machines don't fit.
 - **Every attack and ability has a look and a sound of its own.** No two ships share an effect for a gun, a bomb, a Space
   move or a boost, and no two enemies share one for an attack. A new ship, enemy or boss gets new ones: you should be able
-  to tell what it is with the sound off, and again with your eyes shut. A different shape or motion where it can be, never
-  only a slightly different colour. The list of who owns what is under [Effects](#effects); add to it.
+  to tell what it is with the sound off, and again with your eyes shut. That means a different shape, motion and ending.
+  A different colour alone is not a different effect: check new ones in black and white with `npm test -- effects`. The list
+  of who owns what is under [Effects](#effects); add to it.
 - Say plainly what wasn't tested on a real phone. The tests only imitate one.
 
 ## Testing
@@ -31,6 +32,7 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
+| `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
@@ -144,33 +146,39 @@ small on purpose:
 
 - **The owner asked for this on 2026-12-25**, after the ships' numbers were spread apart: the effects for each craft's attacks
   and abilities need to be unique, and the same goes for the enemies. Before that, every enemy fired the same orange ball
-  with the same sound, all five bombs left and burst the same blue, and three Space moves shared a sound or a shield.
+  with the same sound, all five bombs were the same ball in the same hoops, and three Space moves shared a shield or a sound.
+- **Recolouring does not count.** The first attempt gave each one its own colour and little else, and the owner said so in
+  plain words. An effect of its own is a different shape, a different motion and a different kind of ending, as well as a
+  different sound. The check is to look at it in black and white: `npm test -- effects` stages every one of them and saves
+  the pictures, already grey, as `shots/effects-*.png`. If two can only be told apart in colour, they are the same effect.
 - Who owns what. Sounds are functions in `src/audio.ts`.
 
-  | Ship | Gun | Bomb | Space move | Boost |
+  | Ship | Gun | Bomb in flight | Bomb's end | Space move | Boost starts with |
+  | --- | --- | --- | --- | --- | --- |
+  | Kestrel | Long bolts, `pew` | A small pod that opens (`fan`) into eight corkscrewing seekers | Each seeker pops (`seeker`) | The hex shell, `roll` | Fire out the back |
+  | Scarab | Tumbling lumps of shot shedding embers, `scatter` | A dark rock in two glowing bands, smoking | A fireball, thrown rock and dust | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
+  | Manta | A ray, `lance` | A black speck in a flat spinning disc, which widens as it pulls (`well`) | Falls in to a point, then two thin jets | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
+  | Orrery | A beam, `sear` | A bright ball in two slow orbits, throwing spikes (`sunHum`) | Straight rays inside one flat ring | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Dragonfly | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+
+  | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
-  | Kestrel | Teal bolts, `pew` | Teal; opens with `fan`, seekers pop with `seeker` | Teal shell, `roll` | `drive('afterburner')` |
-  | Scarab | Gold pellets, `scatter` | Ember; the plain big blast with rubble and dust | Wide amber dome, `bulwark` | `drive('ram')` |
-  | Manta | Violet ray, `lance` | Violet; hangs with `well`, then falls inward | A straight line of sparks, `blink` | `phase` |
-  | Orrery | Orange beam, `sear` | White gold; hangs with `sunHum`, goes out in rays | The path it flew lit up, flat rings, `rewind` | `drive('time')` |
-  | Dragonfly | Green darts, `sting`, bursting with `stingBurst` | Green; crackles, then `leap` for each bolt | Tight green dome, `hop` | `drive('wake')` |
+  | Sentinel | Charged shot | A boiling ball | Straight | `charge`, then `plasma` |
+  | Flanker | Three darts | A four-sided spike | Draws a thread behind it | `dart` |
+  | Turret | Beam | A thin line that thickens | | `lockOn`, then `railgun` |
+  | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
+  | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
+  | Gatekeeper | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
+  | Warden's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
+  | Warden's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
+  | Warden | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
 
-  | Enemy | Attack | Look | Sound |
-  | --- | --- | --- | --- |
-  | Sentinel | Charged shot | Orange ball | `charge`, then `plasma` |
-  | Flanker | Three darts | Thin pink needle | `dart` |
-  | Turret | Beam | Thin line that thickens | `lockOn`, then `railgun` |
-  | Brute | Three-shot spread | Big dark red ball that smokes | `mortar` |
-  | Brute | Slam | Red rings | `slamUp`, then `slam` |
-  | Gatekeeper | Volley | Pale spinning blade | `spit`; its roar is `roar()` |
-  | Warden's core | Volley | Violet disc, face on | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
-  | Warden's anchors | Single shot | Gold splinter, upright | `splinter` |
-  | Warden | Sweeping beams, falling lances | As they were | `beamWarn`, `beamFire` |
-
-- Enemy shots are one pool drawn many ways: `SHOTS` in `src/entities.ts`. Bomb colours are `BOMBS` in `src/ordnance.ts`, and
-  each bomb's burst is a branch of `burst` there.
+- Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
+  `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
+- There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
+  time must be built from sparks, not rings.
 
 ### Menus
 
@@ -190,6 +198,8 @@ small on purpose:
   top of it, and it must let taps through.
 - **iPhone height is smaller than it looks.** Sideways in Safari leaves about 330 px, and the notch takes 59 px off each side.
   Use `--t --r --b --l` near screen edges.
+- **A spark with no speed was not drawn.** Sparks are stretched along the way they move, and one standing still had no
+  direction, so it vanished. That hid the flankers' wing threads from the day they were written. Fixed in `VFXPool.update`.
 - **Drawing is batched.** Repeated objects go through `PropBatch` in `src/world.ts`, and shots, sparks and pickups are pooled.
   Create objects once and reuse them, or phones stutter.
 - **GitHub Pages ignores `public/_headers`.** It only does something on hosts such as Netlify or Cloudflare Pages.

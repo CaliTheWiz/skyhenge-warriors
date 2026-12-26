@@ -668,13 +668,29 @@ export class GameManager {
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onDart = () => {
-      // one wing beat: a small ring and a puff of green off each side
+      // no shell and no ring. Each of the four fans leaves a pinwheel spinning where it was, and a hard dashed line is
+      // drawn down the hop at once, so the pod flies along it
       const p = this.skiff.pos,
-        v = this.skiff.vel;
+        d = _v1.copy(this.skiff.vel).normalize(),
+        a = this.rig.aim,
+        fl = Math.hypot(a.x, a.z) || 1,
+        fx = a.x / fl,
+        fz = a.z / fl;
       this.audio.hop();
-      this.fx.shock(p.x, p.y, p.z, 6, 0.24, 1, 2.8, 0.6, false);
-      for (let i = 0; i < 12; i++)
-        this.fx.spark(p.x, p.y, p.z, -v.x * 0.3 + rand(-9, 9), -v.y * 0.3 + rand(-9, 9), -v.z * 0.3 + rand(-9, 9), rand(0.2, 0.4), 0.09, 1, 2.8, 0.6, 0, 3);
+      for (let i = 0; i < 16; i++) {
+        const k = 1.5 + i * 1.1;
+        this.fx.spark(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k, d.x * 46, d.y * 46, d.z * 46, 0.2 + i * 0.012, 0.3 - i * 0.008, 1.2, 3.4, 0.7, 0, 9);
+      }
+      for (const [sx, sf] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const cx = p.x + -fz * sx * 2.3 + fx * sf * 1.5,
+          cz = p.z + fx * sx * 2.3 + fz * sf * 1.5;
+        for (let i = 0; i < 9; i++) {
+          const t = (i / 9) * TAU,
+            c = Math.cos(t),
+            n = Math.sin(t);
+          this.fx.spark(cx + c * 0.9, p.y, cz + n * 0.9, -n * 15 * sx, 0, c * 15 * sx, 0.42, 0.2, 1.2, 3.4, 0.7, 0, 4.5);
+        }
+      }
     };
     this.beam = new THREE.Mesh(rayG, this.ray.material.clone());
     this.beam.frustumCulled = false;
@@ -690,32 +706,56 @@ export class GameManager {
         st = this.skiff.st,
         [r, g, b] = st.glow;
       if (st.drive !== 'phase') {
+        const v = this.skiff.vel,
+          d = _v1.copy(this.rig.aim);
         this.audio.drive(st.drive);
-        this.fx.shock(p.x, p.y, p.z, st.drive === 'time' ? 44 : 11, st.drive === 'time' ? 0.9 : 0.32, r, g, b, false);
-        if (st.drive === 'afterburner') this.rig.punch(7);
-        else if (st.drive === 'ram') this.rig.shake(0.22);
-        else if (st.drive === 'time') this.wave(p, 0.9);
+        // each boost starts as a different thing, not the same ring in the ship's colour
+        if (st.drive === 'afterburner') {
+          // a cone of fire straight out the back
+          this.rig.punch(7);
+          for (let i = 0; i < 40; i++) {
+            const out = rand(16, 60);
+            this.fx.spark(p.x - d.x * 2, p.y - d.y * 2, p.z - d.z * 2, -d.x * out + rand(-9, 9) + v.x * 0.5, -d.y * out + rand(-9, 9), -d.z * out + rand(-9, 9) + v.z * 0.5, rand(0.2, 0.5), rand(0.12, 0.3), r + 1.5, g + 0.6, b, 0, 2);
+          }
+        } else if (st.drive === 'ram') {
+          // it digs in and throws a bow wave: two walls of dust and grit peeling away behind it, no light at all
+          this.rig.shake(0.3);
+          const fl = Math.hypot(d.x, d.z) || 1,
+            fx = d.x / fl,
+            fz = d.z / fl;
+          for (let i = 0; i < 14; i++)
+            for (const sx of [1, -1]) {
+              const back = 1 + i * 0.9,
+                out = 2 + i * 0.55;
+              this.fx.puff(p.x - fx * back - fz * sx * out, p.y - 1.2, p.z - fz * back + fx * sx * out, -fz * sx * rand(5, 9) - fx * 4 + v.x * 0.4, rand(1, 4), fx * sx * rand(5, 9) - fz * 4 + v.z * 0.4, rand(0.8, 1.4), rand(1.6, 2.4) + i * 0.12, 0.8, 0.66, 0.5);
+              if (i % 2 === 0) this.fx.shard(p.x - fx * back - fz * sx * out, p.y - 1, p.z - fz * back + fx * sx * out, -fz * sx * rand(8, 16) - fx * rand(4, 12), rand(5, 11), fx * sx * rand(8, 16) - fz * rand(4, 12), rand(0.5, 0.9), rand(0.25, 0.5), 0.5, 0.42, 0.32);
+            }
+        } else if (st.drive === 'time') {
+          // time slows inside a great sphere, and the air ripples
+          this.fx.shock(p.x, p.y, p.z, 44, 0.9, r, g, b, false);
+          this.wave(p, 0.9);
+        } else {
+          // wake: four thin jets, one straight back from each fan, and the trail does the rest
+          const fl = Math.hypot(d.x, d.z) || 1,
+            fx = d.x / fl,
+            fz = d.z / fl;
+          for (const [sx, sf] of [[1, 1], [-1, 1], [1, -1], [-1, -1]])
+            for (let i = 0; i < 7; i++) {
+              const sp = 14 + i * 9;
+              this.fx.spark(p.x - fz * sx * 2.3 + fx * sf * 1.5, p.y, p.z + fx * sx * 2.3 + fz * sf * 1.5, -d.x * sp, -d.y * sp - 2, -d.z * sp, 0.18 + i * 0.03, 0.16, r + 1, g + 1, b + 1, 0, 3);
+            }
+        }
         return;
       }
+      // phase: it leaves the world, so the light around it falls in to where it was. No shell
       this.audio.phase();
-      this.fx.shock(p.x, p.y, p.z, 7, 0.3, 1.5, 0.7, 2.6, false);
-      for (let i = 0; i < 18; i++) {
-        const a = rand(TAU);
-        this.fx.spark(
-          p.x + Math.cos(a) * 2,
-          p.y + rand(-1, 1),
-          p.z + Math.sin(a) * 2,
-          -this.skiff.vel.x * 0.2 + Math.cos(a) * 7,
-          rand(-3, 5),
-          -this.skiff.vel.z * 0.2 + Math.sin(a) * 7,
-          rand(0.3, 0.6),
-          0.1,
-          1.8,
-          0.8,
-          3.4,
-          0,
-          2,
-        );
+      for (let i = 0; i < 44; i++) {
+        const a = rand(TAU),
+          u = rand(-1, 1),
+          h = Math.sqrt(1 - u * u),
+          far = rand(5, 9),
+          v = this.skiff.vel;
+        this.fx.spark(p.x + Math.cos(a) * h * far, p.y + u * far, p.z + Math.sin(a) * h * far, -Math.cos(a) * h * far * 4 + v.x, -u * far * 4 + v.y, -Math.sin(a) * h * far * 4 + v.z, 0.24, 0.13, 1.8, 0.8, 3.4, 0, 0);
       }
     };
     this.drones.onCharge = () => {
@@ -2413,9 +2453,16 @@ export class GameManager {
     this.rig.shake(0.3);
     this.rig.punch(4);
     this.wave(p, 0.8);
-    this.fx.shock(p.x, p.y, p.z, R * 1.15, 0.45, 2.8, 1.9, 0.5, false);
-    this.fx.shock(p.x, p.y, p.z, R * 0.75, 0.32, 1.2, 2.6, 2.3, false);
-    this.fx.flash(p.x, p.y, p.z, 14, 0.2, 2.4, 1.8, 0.7);
+    // not a bubble: a wall of stone plates thrown outward in a ring, over two rings that run along the level
+    this.fx.shock(p.x, p.y, p.z, R * 1.15, 0.45, 2.8, 1.9, 0.5);
+    this.fx.shock(p.x, p.y - 1.5, p.z, R * 0.75, 0.32, 2.8, 1.9, 0.5);
+    this.fx.flash(p.x, p.y, p.z, 9, 0.16, 2.4, 1.8, 0.7);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * TAU + rand(-0.08, 0.08),
+        v = rand(30, 44);
+      this.fx.shard(p.x + Math.cos(a) * 3, p.y + rand(-1.4, 1.4), p.z + Math.sin(a) * 3, Math.cos(a) * v, rand(-2, 7), Math.sin(a) * v, rand(0.5, 0.8), rand(0.7, 1.3), 0.5, 0.34, 0.14);
+      this.fx.spark(p.x + Math.cos(a) * 3, p.y, p.z + Math.sin(a) * 3, Math.cos(a) * v * 1.4, rand(-2, 2), Math.sin(a) * v * 1.4, 0.4, 0.14, 2.8, 1.9, 0.5, 0, 1.5);
+    }
     for (const c of this.targets) {
       if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.pos.distanceTo(p) > R) continue;
       this.shotDir.copy(c.pos).sub(p).normalize();
@@ -2444,9 +2491,13 @@ export class GameManager {
       [r, g, b] = this.skiff.st.glow;
     this.audio.blink();
     this.rig.punch(7);
+    // a slit in the air at each end, the one it left and the one it came out of, and a straight thread between. No shells
     for (const p of [lure, pos]) {
-      this.fx.shock(p.x, p.y, p.z, 8, 0.32, r, g, b, false);
-      this.fx.flash(p.x, p.y, p.z, 6, 0.16, r, g, b);
+      this.fx.flash(p.x, p.y, p.z, 4, 0.14, r, g, b);
+      for (let i = 0; i < 20; i++) {
+        const up = (i / 19 - 0.5) * 9;
+        this.fx.spark(p.x, p.y + up, p.z, 0, up * 5, 0, rand(0.3, 0.5), 0.26 - Math.abs(up) * 0.035, r + 1, g + 1, b + 1, 0, 6);
+      }
     }
     for (let i = 0; i < 26; i++) {
       const k = i / 26;
@@ -2832,12 +2883,26 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
     this.bay.launch(_nose, _aim, Math.max(0, s.fwd), this.lock, s.st.bomb);
-    const [r, g, b] = BOMBS[s.st.bomb].spark;
-    this.fx.flash(_nose.x, _nose.y, _nose.z, 6, 0.16, r, g, b);
-    this.fx.shock(_nose.x, _nose.y, _nose.z, 5, 0.25, r * 0.8, g * 0.8, b * 0.8, false);
-    s.recoil = 4;
-    s.vel.addScaledVector(_aim, -7);
-    this.rig.shake(0.22);
+    const [r, g, b] = BOMBS[s.st.bomb].spark,
+      kind = s.st.bomb,
+      { x, y, z } = _nose;
+    this.fx.flash(x, y, z, kind === 'siege' ? 8 : 5, 0.16, r, g, b);
+    // each leaves the ship its own way: the siege bomb in a cloud of smoke with a real kick, the vortex pulling light in after
+    // it, the sun through a flat ring, the storm spitting sparks, the swarm in a quick shell
+    if (kind === 'siege')
+      for (let i = 0; i < 10; i++) this.fx.puff(x, y, z, _aim.x * 8 + rand(-7, 7), rand(-2, 6), _aim.z * 8 + rand(-7, 7), rand(0.6, 1.1), rand(1.2, 2.4), 0.3, 0.16, 0.1);
+    else if (kind === 'well')
+      for (let i = 0; i < 16; i++) {
+        const a = rand(TAU);
+        this.fx.spark(x + Math.cos(a) * 5, y + rand(-3, 3), z + Math.sin(a) * 5, -Math.cos(a) * 22 + _aim.x * 30, 0, -Math.sin(a) * 22 + _aim.z * 30, 0.25, 0.1, r, g, b, 0, 0);
+      }
+    else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
+    else if (kind === 'storm')
+      for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
+    else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
+    s.recoil = kind === 'siege' ? 7 : 4;
+    s.vel.addScaledVector(_aim, kind === 'siege' ? -14 : -7);
+    this.rig.shake(kind === 'siege' ? 0.4 : 0.22);
     this.audio.bombAway(s.st.bomb);
   }
   stepBombs(dt: number) {

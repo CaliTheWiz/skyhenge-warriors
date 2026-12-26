@@ -529,11 +529,7 @@ export class PlayerSkiff {
     this.rollCd = 0.34;
     const C = Math.cos(this.yaw),
       S = Math.sin(this.yaw);
-    // the bubble is a different thing on each ship that has one: the Kestrel's is a teal shell, the Scarab's a wide amber
-    // dome, the Dragonfly's a tight green one
-    if (st.trick === 'roll') this.bubble.tune([0.22, 1.05, 0.95], 4.3, 3);
-    else if (st.trick === 'bulwark') this.bubble.tune([1.3, 0.75, 0.16], 7, 5.4);
-    else if (st.trick === 'dart') this.bubble.tune([0.4, 1.2, 0.25], 3.3, 2.5);
+    // only the Kestrel's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
       // full roll with a sideways hop, shield bubble up
       this.rollT = CFG.rollTime;
@@ -543,14 +539,12 @@ export class PlayerSkiff {
       this.bubble.raise();
       this.audio.roll();
     } else if (st.trick === 'bulwark') {
-      this.bubble.raise();
       this.onBulwark();
     } else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
       this.vel.addScaledVector(this.heading(inp), 74);
       this.rollCd = 0.17;
-      this.bubble.raise();
       this.onDart();
     } else this.blink(inp);
     return true;
@@ -1136,11 +1130,6 @@ export class EnergyShield {
     h[2] = _v1.z;
     h[3] = TIME.value;
   }
-  /** A new colour and size, for a shield that is not the same thing every time it comes up. */
-  tune(color: RGB, sx: number, sy = sx) {
-    this.mesh.data.aTint.set(color);
-    this.size.set(sx, sy, sx);
-  }
   raise() {
     this.up = true;
     this.pop = 0;
@@ -1667,17 +1656,34 @@ export class SentinelDrone {
 }
 /** The patrol: owns the drones, the shared orb pool, and who may aim when. */
 const ORBS = 48;
-/** How each enemy's shot is drawn, so you can tell who fired it without seeing them. `size` is across, up and along the way
-    it flies (a shard stands upright instead); `trail` is sparks a second; `smoke` leaves dark puffs behind. No two share a
-    shape or a colour: a new enemy that shoots gets a new row here, and a sound of its own in audio.ts. */
-const SHOTS: Record<ShotLook, { tint: RGB; size: RGB; trail: number; grain: number; smoke?: boolean; spin?: number }> = {
-  orb: { tint: [3.4, 0.95, 0.25], size: [1.05, 1.05, 1.05], trail: 85, grain: 0.15 }, // sentinel: an orange ball
-  needle: { tint: [3.3, 0.4, 1.5], size: [0.3, 0.3, 2.3], trail: 34, grain: 0.07 }, // flanker: a thin pink dart
-  slug: { tint: [2.3, 0.08, 0.05], size: [1.7, 1.7, 1.7], trail: 50, grain: 0.3, smoke: true }, // brute: a big red ball that smokes
-  fang: { tint: [3, 2.7, 2.2], size: [1.7, 0.26, 1], trail: 40, grain: 0.1, spin: 9 }, // Gatekeeper: a pale spinning blade
-  disc: { tint: [1.7, 0.9, 4.2], size: [1.5, 1.5, 0.3], trail: 60, grain: 0.12 }, // Warden's core: a violet disc, face on
-  shard: { tint: [3.5, 2.5, 0.6], size: [0.42, 1.7, 0.42], trail: 30, grain: 0.1, spin: 5 }, // its anchors: a gold splinter, upright
+/** How each enemy's shot is drawn, so you can tell who fired it without seeing them, and without colour: each is a different
+    solid that moves its own way and leaves its own kind of trail. A new enemy that shoots gets a new row here, and a sound of
+    its own in audio.ts. `size` is across, up and along; `wobble` is how much the surface boils.
+      move:  'fly' points along its path, 'roll' spins about its path, 'tumble' turns end over end
+      trail: 'glow' loose sparks, 'line' a hard straight thread, 'smoke' dark puffs, 'fling' sparks thrown off sideways,
+             'drip' sparks that fall away, 'rings' a fading ring left behind every few metres */
+const SHOTS: Record<
+  ShotLook,
+  { geo: () => THREE.BufferGeometry; tint: RGB; size: RGB; wobble: number; move: 'fly' | 'roll' | 'tumble'; spin: number; trail: string; rate: number }
+> = {
+  // sentinel: a boiling ball
+  orb: { geo: () => new THREE.IcosahedronGeometry(1, 2), tint: [3.4, 0.95, 0.25], size: [1.05, 1.05, 1.05], wobble: 0.16, move: 'fly', spin: 0, trail: 'glow', rate: 85 },
+  // flanker: a four-sided spike drawing a straight thread behind it
+  needle: { geo: () => new THREE.OctahedronGeometry(1, 0), tint: [3.3, 0.4, 1.5], size: [0.34, 0.34, 2.6], wobble: 0, move: 'fly', spin: 0, trail: 'line', rate: 120 },
+  // brute: a lump of rock, end over end, smoking
+  slug: { geo: () => new THREE.DodecahedronGeometry(1, 0), tint: [2.3, 0.08, 0.05], size: [1.6, 1.6, 1.6], wobble: 0.03, move: 'tumble', spin: 5, trail: 'smoke', rate: 40 },
+  // Gatekeeper: a crescent, wheeling
+  fang: { geo: () => new THREE.TorusGeometry(1, 0.2, 4, 10, Math.PI * 1.1), tint: [3, 2.7, 2.2], size: [1.5, 1.5, 1.5], wobble: 0, move: 'roll', spin: 11, trail: 'fling', rate: 45 },
+  // Warden's core: a hollow ring, face on, breathing
+  disc: { geo: () => new THREE.TorusGeometry(1, 0.17, 5, 22), tint: [1.7, 0.9, 4.2], size: [1.7, 1.7, 1.7], wobble: 0, move: 'fly', spin: 0, trail: 'rings', rate: 9 },
+  // its anchors: a caltrop, tumbling slowly, shedding glitter
+  shard: { geo: () => new THREE.TetrahedronGeometry(1, 0), tint: [3.5, 2.5, 0.6], size: [1.25, 1.25, 1.25], wobble: 0, move: 'tumble', spin: 2.6, trail: 'drip', rate: 30 },
 };
+const LOOKS = Object.keys(SHOTS) as ShotLook[];
+const _oe = new THREE.Euler(),
+  _oq = new THREE.Quaternion(),
+  _om = new THREE.Matrix4(),
+  _os = new THREE.Vector3();
 const _ox = new THREE.Vector3(),
   _oy = new THREE.Vector3(),
   _oz = new THREE.Vector3();
@@ -1690,8 +1696,8 @@ export class SentinelSquad {
   deflects: number;
   list: SentinelDrone[];
   readonly orbs: ObjectPool<PlasmaOrb>;
-  readonly tints: THREE.InstancedBufferAttribute;
-  orbM: THREE.InstancedMesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>;
+  /** One batch for each kind of shot. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
+  orbM: Record<ShotLook, THREE.InstancedMesh>;
   threat!: PlasmaOrb | null;
   charging = 0;
 
@@ -1760,12 +1766,16 @@ export class SentinelSquad {
       puff: 0,
       look: 'orb',
     }));
-    this.orbM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), plasmaMaterial(), ORBS);
-    this.tints = tintsOf(this.orbM);
-    this.orbM.instanceMatrix.array.fill(0);
-    this.orbM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.orbM.frustumCulled = false;
-    scene.add(this.orbM);
+    this.orbM = {} as Record<ShotLook, THREE.InstancedMesh>;
+    for (const k of LOOKS) {
+      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), plasmaMaterial(SHOTS[k].wobble), ORBS));
+      tintsOf(m);
+      m.instanceMatrix.array.fill(0);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.visible = false;
+      scene.add(m);
+    }
   }
   /** Pick an orbit around the guarded crystal that never clips a ruin. */
   perch([x, z, , roam, under, fly]: CrystalSpot) {
@@ -2008,76 +2018,94 @@ export class SentinelSquad {
     this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, r * 0.6, g * 0.6, b * 0.6, false);
   }
   draw(dt = 0) {
-    const m = this.orbM.instanceMatrix.array,
-      c = this.tints.array;
-    let live = 0;
+    const live: Partial<Record<ShotLook, number>> = {};
+    for (const k of LOOKS) this.orbM[k].instanceMatrix.array.fill(0);
     for (let i = 0; i < this.orbs.size; i++) {
       const o = this.orbs.items[i],
         j = i * 16;
       if (o.life <= 0) {
-        m.fill(0, j, j + 16);
         o.passed = false;
         continue;
       }
-      live++;
       const L = SHOTS[o.look],
-        s = (o.back ? 0.8 : 1) * Math.min(1, o.t * 9),
-        turn = L.spin ? o.t * L.spin : 0;
-      // its own frame: along the way it flies, except a shard, which stands upright and turns
-      if (o.look === 'shard') _oz.set(Math.sin(turn), 0, Math.cos(turn));
-      else _oz.copy(o.v).normalize();
-      _ox.set(_oz.z, 0, -_oz.x);
-      if (_ox.lengthSq() < 1e-6) _ox.set(1, 0, 0);
-      _ox.normalize();
-      _oy.crossVectors(_oz, _ox);
-      if (L.spin && o.look !== 'shard') {
-        _ox.applyAxisAngle(_oz, turn);
+        mesh = this.orbM[o.look],
+        c = mesh.instanceColor!.array,
+        grow = (o.back ? 0.8 : 1) * Math.min(1, o.t * 9) * (o.look === 'disc' ? 1 + 0.16 * Math.sin(o.t * 14) : 1);
+      live[o.look] = 1;
+      if (L.move === 'tumble') _oq.setFromEuler(_oe.set(o.t * L.spin, o.t * L.spin * 0.77, 0));
+      else {
+        // nose along its path, then a roll about it
+        _oz.copy(o.v).normalize();
+        _ox.set(_oz.z, 0, -_oz.x);
+        if (_ox.lengthSq() < 1e-6) _ox.set(1, 0, 0);
+        _ox.normalize();
         _oy.crossVectors(_oz, _ox);
+        _oq.setFromRotationMatrix(_om.makeBasis(_ox, _oy, _oz));
+        if (L.spin) _oq.multiply(_q1.setFromAxisAngle(_os.set(0, 0, 1), o.t * L.spin));
       }
-      m[j] = _ox.x * L.size[0] * s;
-      m[j + 1] = _ox.y * L.size[0] * s;
-      m[j + 2] = _ox.z * L.size[0] * s;
-      m[j + 3] = 0;
-      m[j + 4] = _oy.x * L.size[1] * s;
-      m[j + 5] = _oy.y * L.size[1] * s;
-      m[j + 6] = _oy.z * L.size[1] * s;
-      m[j + 7] = 0;
-      m[j + 8] = _oz.x * L.size[2] * s;
-      m[j + 9] = _oz.y * L.size[2] * s;
-      m[j + 10] = _oz.z * L.size[2] * s;
-      m[j + 11] = 0;
-      m[j + 12] = o.p.x;
-      m[j + 13] = o.p.y;
-      m[j + 14] = o.p.z;
-      m[j + 15] = 1;
-      const dim = 1 - ECL.value * 0.42;
-      c[i * 3] = (o.back ? 0.5 : L.tint[0]) * dim; // thrown back, every shot turns the same pale green: it is yours now
-      c[i * 3 + 1] = (o.back ? 2.8 : L.tint[1]) * dim;
-      c[i * 3 + 2] = (o.back ? 2.5 : L.tint[2]) * dim;
-      o.puff = o.puff + dt * L.trail;
+      _om.compose(o.p, _oq, _os.set(L.size[0] * grow, L.size[1] * grow, L.size[2] * grow)).toArray(mesh.instanceMatrix.array, j);
+      const dim = 1 - ECL.value * 0.42,
+        r = (c[i * 3] = (o.back ? 0.5 : L.tint[0]) * dim), // thrown back, every shot turns the same pale green: it is yours now
+        g = (c[i * 3 + 1] = (o.back ? 2.8 : L.tint[1]) * dim),
+        b = (c[i * 3 + 2] = (o.back ? 2.5 : L.tint[2]) * dim),
+        { x, y, z } = o.p;
+      o.puff = o.puff + dt * L.rate;
       while (o.puff > 1) {
         o.puff--;
-        this.fx.spark(
-          o.p.x + rand(-0.4, 0.4),
-          o.p.y + rand(-0.4, 0.4),
-          o.p.z + rand(-0.4, 0.4),
-          o.v.x * 0.12 + rand(-2, 2),
-          rand(-2, 2),
-          o.v.z * 0.12 + rand(-2, 2),
-          rand(0.2, 0.45),
-          rand(L.grain * 0.7, L.grain * 1.3),
-          c[i * 3],
-          c[i * 3 + 1],
-          c[i * 3 + 2],
-          0,
-          2,
-        );
-        if (L.smoke && !o.back && Math.random() < 0.3)
-          this.fx.puff(o.p.x, o.p.y, o.p.z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.5, 0.9), rand(0.8, 1.5), 0.3, 0.1, 0.08);
+        if (L.trail === 'line') this.fx.spark(x, y, z, 0, 0, 0, 0.3, 0.05, r, g, b, 0, 0);
+        else if (L.trail === 'smoke') {
+          this.fx.puff(x, y, z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.6, 1.1), rand(0.9, 1.7), 0.3, 0.1, 0.08);
+          this.fx.spark(x, y, z, rand(-3, 3), rand(-6, -1), rand(-3, 3), rand(0.3, 0.6), 0.16, r, g, b, 20, 1);
+        } else if (L.trail === 'fling') {
+          // off the two tips as it wheels
+          _os.set(Math.cos(o.t * L.spin), Math.sin(o.t * L.spin), 0).applyQuaternion(_oq.setFromRotationMatrix(_om.makeBasis(_ox, _oy, _oz)));
+          const e = Math.random() < 0.5 ? 1 : -1;
+          this.fx.spark(x + _os.x * e * 1.4, y + _os.y * e * 1.4, z + _os.z * e * 1.4, _os.x * e * 9, _os.y * e * 9, _os.z * e * 9, 0.3, 0.09, r, g, b, 0, 2);
+        } else if (L.trail === 'rings') {
+          // a hoop of motes where it was, hanging a moment
+          for (let n = 0; n < 10; n++) {
+            const a = (n / 10) * TAU;
+            this.fx.spark(
+              x + (_ox.x * Math.cos(a) + _oy.x * Math.sin(a)) * 1.7,
+              y + (_ox.y * Math.cos(a) + _oy.y * Math.sin(a)) * 1.7,
+              z + (_ox.z * Math.cos(a) + _oy.z * Math.sin(a)) * 1.7,
+              0,
+              0,
+              0,
+              0.4,
+              0.06,
+              r,
+              g,
+              b,
+              0,
+              0,
+            );
+          }
+        }
+        else if (L.trail === 'drip') this.fx.spark(x + rand(-0.6, 0.6), y + rand(-0.6, 0.6), z + rand(-0.6, 0.6), 0, 0, 0, rand(0.5, 0.9), 0.07, r, g, b, 26, 0.5);
+        else
+          this.fx.spark(
+            x + rand(-0.4, 0.4),
+            y + rand(-0.4, 0.4),
+            z + rand(-0.4, 0.4),
+            o.v.x * 0.12 + rand(-2, 2),
+            rand(-2, 2),
+            o.v.z * 0.12 + rand(-2, 2),
+            rand(0.2, 0.45),
+            rand(0.1, 0.2),
+            r,
+            g,
+            b,
+            0,
+            2,
+          );
       }
     }
-    this.orbM.visible = live > 0;
-    this.orbM.instanceMatrix.needsUpdate = this.tints.needsUpdate = true;
+    for (const k of LOOKS) {
+      const m = this.orbM[k];
+      m.visible = !!live[k];
+      m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
+    }
   }
 }
 
